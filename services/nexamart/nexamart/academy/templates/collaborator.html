@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Collaborator · SQLi Range{% endblock %}
+{% block content %}
+<h1>Collaborator</h1>
+<p class="muted">A local, isolated stand-in for an out-of-band (OAST) service. It answers DNS, HTTP and PostgreSQL connection attempts for <code>*.oast.nexamart.internal</code> on the lab's internal network only. Nothing is sent to the internet.</p>
+{% if not enabled %}
+  <div class="result info"><strong>The collaborator is not running.</strong> It is part of the Docker Compose environment (<code>docker compose up --build</code>); the out-of-band labs need it.</div>
+{% else %}
+  <div class="grid split" style="margin-bottom:16px" id="collab-head">
+    <div class="card card-pad">
+      <h2>Status</h2>
+      {% if healthy %}<div class="result ok"><strong>Listening.</strong> DNS, HTTP and PostgreSQL callbacks are being recorded.</div>
+      {% else %}<div class="result err"><strong>Unreachable.</strong> The academy cannot reach the collaborator's API.</div>{% endif %}
+    </div>
+    <div class="card card-pad">
+      <h2>Lab domains</h2>
+      {% if domains %}
+      <dl class="facts">{% for lid, d in domains %}<dt><a href="{{ url_for('lab_page', lab_id=lid) }}">{{ lid }}</a></dt><dd><code>{{ d }}</code></dd>{% endfor %}</dl>
+      {% else %}<p class="muted" style="margin:0">No out-of-band lab is ready yet.</p>{% endif %}
+    </div>
+  </div>
+  <form class="row between" method="get" style="margin-bottom:12px">
+    <div class="row">
+      <select class="input" name="lab" aria-label="Lab" data-autosubmit><option value="">All labs</option>{% for lid, d in domains %}<option {{ 'selected' if lid == lab_filter }}>{{ lid }}</option>{% endfor %}</select>
+      <a class="btn btn-secondary" href="{{ url_for('collaborator', lab=lab_filter) }}">Refresh</a>
+    </div>
+    <span class="small muted">Refreshes every 5 seconds.</span>
+  </form>
+  <div class="card card-pad table-scroll" data-autorefresh="5000">
+    <table class="tbl">
+      <thead><tr><th>Interaction</th><th>Time (UTC)</th><th>Type</th><th>Lab</th><th>Extracted value</th><th>Detail</th></tr></thead>
+      <tbody>
+      {% for i in items %}
+        <tr><td><code>{{ i.id }}</code></td><td class="small">{{ i.timestamp }}</td><td><span class="badge b-cat">{{ i.type|upper }}</span></td>
+          <td>{% if i.lab_id != '—' %}<a href="{{ url_for('lab_page', lab_id=i.lab_id) }}">{{ i.lab_id }}</a>{% else %}—{% endif %}</td>
+          <td><code>{{ i.extracted or '—' }}</code></td><td class="small">{{ i.detail }}</td></tr>
+      {% else %}
+        <tr><td colspan="6" class="muted">No interactions yet. Trigger one from an out-of-band lab; it appears here within a few seconds.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% endblock %}

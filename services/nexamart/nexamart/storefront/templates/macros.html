@@ -1,0 +1,41 @@
+{% macro star_row(value) -%}
+<span class="stars" aria-label="{{ value }} out of 5">{% set n = value|stars %}{% for i in range(5) %}{% if i < n %}★{% else %}<span class="off">★</span>{% endif %}{% endfor %}</span>
+{%- endmacro %}
+
+{% macro product_card(p, compare=false) -%}
+<div class="pcard">
+  <a class="img" href="{{ url_for('shop.product', product_ref=p.id) if p.id is not none else '#' }}">
+    <img src="{{ product_img(p) }}" alt="{{ p.name }}" loading="lazy">
+    {% if p.compare_at_price %}<span class="tag">Sale</span>{% endif %}
+  </a>
+  <div class="body">
+    {% if p.brand %}<span class="brand">{{ p.brand }}</span>{% endif %}
+    <a class="name" href="{{ url_for('shop.product', product_ref=p.id) if p.id is not none else '#' }}">{{ p.name }}</a>
+    {% if p.rating_count %}<span>{{ star_row(p.rating_avg) }} <span class="muted small">({{ p.rating_count }})</span></span>{% endif %}
+    <span class="price">{{ p.price|money }}{% if p.compare_at_price %}<span class="was">{{ p.compare_at_price|money }}</span>{% endif %}</span>
+    {% if compare and p.id is not none %}<label class="compare-pick"><input type="checkbox" value="{{ p.id }}"> Compare</label>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro pager_nav(pager, endpoint) -%}
+{% if pager and pager.pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% set args = request.args.to_dict(flat=false) %}
+  {% if pager.has_prev %}<a href="{{ url_for(endpoint, **dict(args, page=pager.page - 1)) }}">‹ Prev</a>{% endif %}
+  {% for n in pager.window() %}{% if n == pager.page %}<span class="cur">{{ n }}</span>{% else %}<a href="{{ url_for(endpoint, **dict(args, page=n)) }}">{{ n }}</a>{% endif %}{% endfor %}
+  {% if pager.has_next %}<a href="{{ url_for(endpoint, **dict(args, page=pager.page + 1)) }}">Next ›</a>{% endif %}
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro empty(title, text) -%}
+<div class="empty card">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+  <h3>{{ title }}</h3><p>{{ text }}</p>
+</div>
+{%- endmacro %}
+
+{% macro status(s) -%}<span class="status {{ (s or '')|string|replace(' ', '-')|lower|replace('awaiting-customer', 'awaiting') }}">{{ s }}</span>{%- endmacro %}
+
+{% macro csrf() -%}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{%- endmacro %}

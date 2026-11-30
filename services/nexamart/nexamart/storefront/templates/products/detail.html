@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "macros.html" import product_card, star_row, csrf with context %}
+{% block title %}{{ p.name }} — NexaMart{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('shop.home') }}">Home</a> › <a href="{{ url_for('shop.products', category=p.category_slug) }}">{{ p.category_name }}</a> › {{ p.name }}</div>
+<div class="pdp">
+  <div class="gallery">
+    <div class="main"><img src="{{ product_img(p) }}" alt="{{ p.name }}"></div>
+    <div class="thumbs">{% for i in range(4) %}<img src="/media/art/{{ p.image_variant }}/{{ ((p.image_hue or 0)|int + i * 25) % 360 }}.svg" alt="">{% endfor %}</div>
+  </div>
+  <div>
+    <div class="muted small" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">{{ p.brand }}</div>
+    <h1>{{ p.name }}</h1>
+    <div>{{ star_row(p.rating_avg) }} <a href="#reviews" class="small">{{ p.rating_count }} reviews</a> · <span class="muted small">SKU {{ p.sku }}</span></div>
+    <p style="margin-top:14px">{{ p.short_description }}</p>
+    <div class="buybox">
+      <div class="price">{{ p.price|money }}{% if p.compare_at_price %}<span class="was">{{ p.compare_at_price|money }}</span>{% endif %}</div>
+      {% if p.compare_at_price %}<div class="save">You save {{ (p.compare_at_price|float - p.price|float)|money }}</div>{% endif %}
+      <p class="small muted">Free delivery over $50 · Arrives in 3–5 business days · 30-day returns</p>
+      <form method="post" action="{{ url_for('shop.cart_add') }}">{{ csrf() }}
+        <input type="hidden" name="product_id" value="{{ p.id }}">
+        <select name="qty" aria-label="Quantity">{% for i in range(1, 6) %}<option>{{ i }}</option>{% endfor %}</select>
+        <button class="btn accent" type="submit" style="flex:1">Add to basket</button>
+      </form>
+      <div class="avail" data-availability="{{ url_for('shop.availability', product_id=p.id) }}">
+        <label>Check store availability</label>
+        <div class="controls">
+          <select aria-label="Region">{% for r in regions %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>
+          <button class="btn" type="button">Check</button>
+        </div>
+        <div class="avail-result"></div>
+      </div>
+    </div>
+    <details class="card pad" id="notify">
+      <summary><b>Notify me about restocks</b> <span class="muted small">— get an e-mail when stock arrives near you</span></summary>
+      <form method="post" action="{{ url_for('shop.notify', product_id=p.id) }}" style="display:flex;gap:8px;margin-top:12px">{{ csrf() }}
+        <input type="email" name="email" placeholder="you@example.com" value="{{ current_user.email if current_user else '' }}" required>
+        <button class="btn primary" type="submit">Notify me</button>
+      </form>
+    </details>
+    <div class="spec">
+      <div><b>Category</b><br>{{ p.category_name }}</div>
+      <div><b>Warranty</b><br>2 years</div>
+      <div><b>Returns</b><br>30 days, free</div>
+    </div>
+  </div>
+</div>
+<section class="section card pad">
+  <h2>About this product</h2>
+  <p>{{ p.description }}</p>
+</section>
+<section class="section" id="reviews">
+  <h2>Customer reviews</h2>
+  <div class="reviews-wrap">
+    <div class="card pad">
+      <div style="font-size:2rem;font-weight:800">{{ '%.1f'|format(p.rating_avg|float) }}</div>
+      {{ star_row(p.rating_avg) }}<div class="muted small">{{ p.rating_count }} ratings</div>
+      <div class="bars" style="margin-top:12px">
+        {% set total = (breakdown.values()|sum) or 1 %}
+        {% for s in [5,4,3,2,1] %}<div><span>{{ s }} star</span><span class="bar"><i style="width:{{ (breakdown[s] * 100 / total)|round|int }}%"></i></span><span class="muted">{{ breakdown[s] }}</span></div>{% endfor %}
+      </div>
+    </div>
+    <div class="card pad" data-reviews="{{ url_for('shop.reviews', product_id=p.id) }}">
+      <div class="chips"><button class="chip on" data-rating="">All</button>{% for s in [5,4,3,2,1] %}<button class="chip" data-rating="{{ s }}">{{ s }}★</button>{% endfor %}</div>
+      <div class="review-list">{% include "partials/reviews.html" %}</div>
+    </div>
+  </div>
+</section>
+{% if related %}
+<section class="section">
+  <div class="section-head"><h2>You may also like</h2></div>
+  <div class="grid">{% for r in related %}{{ product_card(r) }}{% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}

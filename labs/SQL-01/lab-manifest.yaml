@@ -1,0 +1,77 @@
+# SQL-01 — Help Center search on SQLite
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: SQL-01
+order: 21
+title: Help Center search on SQLite
+category: engine
+difficulty: Intermediate
+engine: sqlite
+optional: false
+cwe:
+- CWE-89
+summary: Enumerate a SQLite database through sqlite_master.
+scenario: This lab instance runs the shop on an embedded SQLite database. The Help Center search concatenates your
+  search term.
+objective: Retrieve the production API key of the <em>Helpdesk Sync</em> integration from a table that is not mentioned
+  anywhere in the shop.
+application:
+  feature: help.search
+  feature_name: Help Center article search
+  route: GET /support/help
+  parameter: q (query string)
+  query_context: String literal inside LIKE '%…%'
+  verbose_errors: false
+completion:
+  validator: kb_key_rows
+  condition: The help search returned the Helpdesk Sync production API key.
+  evidence: Returned rows are checked for the Helpdesk Sync production key, which is randomised on every reset.
+prerequisites:
+- UNI-01.
+learning_objectives:
+- Use <code>sqlite_master</code> instead of information_schema.
+- Read table definitions from the stored CREATE statements.
+accounts: []
+hints:
+- Search the Help Center for <code>password</code>, then add a quote.
+- Four columns are returned.
+- <code>SELECT name, sql, type, tbl_name FROM sqlite_master</code>
+solution:
+  walkthrough:
+  - text: 'Open <em>Help</em> and search. The query is roughly:'
+    code: |-
+      SELECT slug, title, category, summary FROM help_articles
+      WHERE is_published = 1 AND (title || ' ' || summary) LIKE '%<q>%' ORDER BY views DESC
+  - text: 'List the tables and their definitions:'
+    code: /support/help?q=zzz'+UNION+SELECT+name,sql,type,tbl_name+FROM+sqlite_master--
+  - text: 'Read the integration keys:'
+    code: /support/help?q=zzz'+UNION+SELECT+provider,api_key,environment,created_at+FROM+kb_integrations--
+  - text: The Helpdesk Sync production key appears as an article. Solved.
+source_to_sink:
+- 'Source: q (query string) — sent to GET /support/help.'
+- 'Feature: Help Center article search.'
+- While this lab runs in vulnerable mode the shop dispatches to help_search(); otherwise the parameterised help_search()
+  runs.
+- 'Sink: the value is concatenated into the SQL text (String literal inside LIKE ''%…%'') and executed by Database.raw()
+  on SQLite 3, as this lab''s own least-privilege account.'
+- 'Observed: The help search returned the Helpdesk Sync production API key.'
+root_cause: The application builds its SQL statement by inserting q directly into the query text, so quotes, comments
+  and keywords in the input change the statement's structure instead of being treated as data.
+remediation: 'Keep the SQL text fixed and pass every value as a driver parameter (%s placeholders), as help_search()
+  does. Defence in depth: a least-privilege database account per application, statement timeouts and generic error
+  pages.'
+engine_notes: SQLite has no information_schema; <code>sqlite_master</code> (<code>type, name, tbl_name, sql</code>)
+  holds every table with its CREATE statement. Strings are concatenated with <code>||</code>, the version is <code>sqlite_version()</code>,
+  and the Python driver refuses stacked statements.
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the SQLite 3 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-SQL-01
+  vulnerable: nexamart.storefront.vulnerable.catalog.help_search
+  secure: nexamart.storefront.repositories.catalog.help_search
+regression_test: tests/test_labs.py::x_sql01

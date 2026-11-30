@@ -1,0 +1,79 @@
+# UNI-03 — Read the database version
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: UNI-03
+order: 8
+title: Read the database version
+category: union
+difficulty: Beginner
+engine: mysql
+optional: false
+cwe:
+- CWE-89
+summary: Inject into a numeric IN-list and read the server version.
+scenario: The product comparison page receives a comma-separated list of product ids and drops it into an IN ( …
+  ) clause.
+objective: Make the comparison table display the database server's version string.
+application:
+  feature: catalog.compare
+  feature_name: Product comparison table
+  route: GET /products/compare
+  parameter: ids (query string, comma-separated integers)
+  query_context: Unquoted list inside IN ( … )
+  verbose_errors: false
+completion:
+  validator: version_row
+  condition: A row returned by the comparison query contained the MySQL server version, which was not part of your
+    input.
+  evidence: Returned rows are compared with the server's VERSION(); a version string you typed yourself does not
+    count.
+prerequisites:
+- UNI-01.
+learning_objectives:
+- Break out of parentheses in a numeric context.
+- Use MySQL's <code>@@version</code> / <code>VERSION()</code>.
+accounts: []
+hints:
+- Compare two products from a category page and look at the URL.
+- Close the IN list with <code>)</code> before your UNION.
+- Find the number of columns, then put <code>@@version</code> in a column that is shown as text.
+solution:
+  walkthrough:
+  - text: Tick two products' <em>Compare</em> boxes on a listing page and open the comparison.
+    code: /products/compare?ids=1,2
+  - text: 'The query is roughly:'
+    code: |-
+      SELECT p.id, p.name, p.brand, p.price, p.rating_avg, c.name FROM products p JOIN categories c ...
+      WHERE p.is_released = 1 AND p.id IN (1,2) ORDER BY p.price
+  - text: 'Close the list and add a UNION with six columns:'
+    code: /products/compare?ids=0)+UNION+SELECT+NULL,@@version,NULL,NULL,NULL,NULL--+-
+  - text: The version (for example <code>8.4.x</code>) appears as a product name. Solved.
+source_to_sink:
+- 'Source: ids (query string, comma-separated integers) — sent to GET /products/compare.'
+- 'Feature: Product comparison table.'
+- While this lab runs in vulnerable mode the shop dispatches to compare(); otherwise the parameterised compare()
+  runs.
+- 'Sink: the value is concatenated into the SQL text (Unquoted list inside IN ( … )) and executed by Database.raw()
+  on MySQL 8, as this lab''s own least-privilege account.'
+- 'Observed: A row returned by the comparison query contained the MySQL server version, which was not part of your
+  input.'
+root_cause: The application builds its SQL statement by inserting ids directly into the query text, so quotes, comments
+  and keywords in the input change the statement's structure instead of being treated as data. The id list is pasted
+  between the parentheses of IN ( … ), so a closing parenthesis ends it early.
+remediation: 'The secure version parses the ids as integers and binds one placeholder per id. Keep the SQL text
+  fixed and pass every value as a driver parameter (%s placeholders), as compare() does. Defence in depth: a least-privilege
+  database account per application, statement timeouts and generic error pages.'
+engine_notes: MySQL exposes the version as <code>@@version</code> or <code>VERSION()</code>; PostgreSQL uses <code>version()</code>,
+  SQL Server <code>@@VERSION</code>, SQLite <code>sqlite_version()</code>.
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the MySQL 8 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-UNI-03
+  vulnerable: nexamart.storefront.vulnerable.catalog.compare
+  secure: nexamart.storefront.repositories.catalog.compare
+regression_test: tests/test_labs.py::x_uni03

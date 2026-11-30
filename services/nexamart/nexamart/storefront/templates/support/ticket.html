@@ -1,0 +1,13 @@
+{% extends "account/_layout.html" %}
+{% from "macros.html" import status, csrf with context %}
+{% block title %}{{ t.ticket_number }} — NexaMart Support{% endblock %}
+{% block account %}
+<div class="crumbs"><a href="{{ url_for('support.tickets') }}">Support tickets</a> › {{ t.ticket_number }}</div>
+<div class="toolbar"><h1 style="margin:0">{{ t.subject }}</h1>{{ status(t.status) }}</div>
+<p class="muted small">{{ t.ticket_number }} · {{ t.category }}{% if t.order_reference %} · Order {{ t.order_reference }}{% endif %} · opened {{ t.created_at|dt }}</p>
+{% for m in messages %}<div class="msg {{ 'staff' if m.is_staff }}"><b>{{ m.author_name }}</b> <span class="muted small">{{ m.created_at|dt }}</span><p>{{ m.body }}</p></div>{% endfor %}
+<form class="card pad" method="post" action="{{ url_for('support.ticket', number=t.ticket_number) }}">{{ csrf() }}
+  <div class="field"><label>Reply</label><textarea name="body" rows="4" required></textarea></div>
+  <button class="btn primary" type="submit">Send reply</button>
+</form>
+{% endblock %}

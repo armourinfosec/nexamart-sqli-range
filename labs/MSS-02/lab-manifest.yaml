@@ -1,0 +1,68 @@
+# MSS-02 — Stacked WAITFOR DELAY
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: MSS-02
+order: 23
+title: Stacked WAITFOR DELAY
+category: engine
+difficulty: Intermediate
+engine: mssql
+optional: true
+cwe:
+- CWE-89
+summary: Use a stacked T-SQL statement to cause a delay.
+scenario: The campaign attribution lookup (as in TIM-01) running on SQL Server.
+objective: Make the campaign lookup take at least {threshold} seconds (capped at {cap} seconds).
+application:
+  feature: marketing.attribution
+  feature_name: Marketing campaign attribution
+  route: Every page
+  parameter: utm_campaign (query string)
+  query_context: String literal in WHERE; result never displayed
+  verbose_errors: false
+completion:
+  validator: slow_statement
+  condition: The injected batch ran for at least the configured threshold, measured by the shop.
+  evidence: The shop times the injected statement itself; {threshold} seconds or more completes the lab (statements
+    are cancelled at {cap} seconds).
+prerequisites:
+- 'Start the optional SQL Server profile: <code>docker compose --profile mssql up --build</code>.'
+learning_objectives:
+- Use <code>WAITFOR DELAY</code>.
+- Understand SQL Server batches and stacked statements.
+accounts: []
+hints:
+- SQL Server runs several statements sent in one batch.
+- <code>WAITFOR DELAY '0:0:6'</code>
+solution:
+  walkthrough:
+  - text: 'Cause a six second delay:'
+    code: /?utm_campaign=x';WAITFOR+DELAY+'0:0:6'--
+  - text: The page takes about six seconds. Solved.
+source_to_sink:
+- 'Source: utm_campaign (query string) — sent to Every page.'
+- 'Feature: Marketing campaign attribution.'
+- While this lab runs in vulnerable mode the shop dispatches to campaign_mssql(); otherwise the parameterised campaign()
+  runs.
+- 'Sink: the value is concatenated into the SQL text (String literal in WHERE; result never displayed) and executed
+  by Database.raw() on SQL Server 2022, as this lab''s own least-privilege account.'
+- 'Observed: The injected batch ran for at least the configured threshold, measured by the shop.'
+root_cause: The application builds its SQL statement by inserting utm_campaign directly into the query text, so
+  quotes, comments and keywords in the input change the statement's structure instead of being treated as data.
+remediation: 'Keep the SQL text fixed and pass every value as a driver parameter (%s placeholders), as campaign()
+  does. Defence in depth: a least-privilege database account per application, statement timeouts and generic error
+  pages.'
+engine_notes: T-SQL has no SLEEP(); <code>WAITFOR DELAY 'hh:mm:ss'</code> is a statement, so it is stacked with
+  <code>;</code>.
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the SQL Server 2022 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-MSS-02
+  vulnerable: nexamart.storefront.vulnerable.engagement.campaign_mssql
+  secure: nexamart.storefront.repositories.engagement.campaign
+regression_test: tests/test_labs.py::x_mss02

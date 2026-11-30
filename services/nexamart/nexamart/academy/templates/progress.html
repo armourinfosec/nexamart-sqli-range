@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Progress · SQLi Range{% endblock %}
+{% block content %}
+<div class="row between" style="margin-bottom:14px">
+  <h1>Progress</h1>
+  <form method="post" action="{{ url_for('reset_progress') }}" data-confirm="Reset all progress? Solved labs, revealed hints and viewed solutions will be cleared. Lab databases are not touched.">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-danger" type="submit" id="reset-progress">Reset all progress</button>
+  </form>
+</div>
+<div class="card card-pad table-scroll">
+  <table class="tbl">
+    <thead><tr><th>#</th><th>Lab</th><th>Category</th><th>Difficulty</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set lab = r.lab %}
+      <tr>
+        <td class="lab-num">{{ lab.id }}</td>
+        <td><a href="{{ url_for('lab_page', lab_id=lab.id) }}">{{ lab.title }}</a></td>
+        <td>{{ r.category_name }}</td>
+        <td><span class="badge {{ diff_class[lab.difficulty] }}">{{ lab.difficulty }}</span></td>
+        <td>{% if not r.available %}<span class="badge b-unavailable">Unavailable</span>{% else %}<span class="badge b-{{ r.status }}">{{ status_label[r.status] }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="row" style="margin-top:14px">
+  <form method="post" action="{{ url_for('live_store') }}" target="_blank">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-secondary" type="submit">Return NexaMart to the live store (no lab)</button>
+  </form>
+  <a class="btn btn-secondary" href="{{ url_for('collaborator') }}">Collaborator log</a>
+  <a class="btn btn-secondary" href="{{ url_for('environment') }}">Engines and safety limits</a>
+</div>
+<p class="small muted" style="margin-top:8px">{{ stats.solved }} of {{ stats.total }} labs solved, {{ stats.in_progress }} in progress. Each lab is reset on its own page; resetting progress never touches the lab databases.</p>
+{% if events %}
+<div class="card card-pad table-scroll" style="margin-top:16px">
+  <h2>Recent activity</h2>
+  <table class="tbl">
+    <thead><tr><th>Time (UTC)</th><th>Lab</th><th>Event</th><th>Detail</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+      <tr><td class="small nowrap">{{ e.created_at }}</td><td><a href="{{ url_for('lab_page', lab_id=e.lab_id) }}">{{ e.lab_id }}</a></td><td>{{ e.kind }}</td><td class="small">{{ e.message }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

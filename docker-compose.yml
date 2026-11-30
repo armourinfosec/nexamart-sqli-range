@@ -1,0 +1,197 @@
+# NexaMart SQLi Range — an INTENTIONALLY VULNERABLE SQL injection training environment.
+#
+#   Start:            ./nexamart up          (or: docker compose up --build)
+#   With SQL Server:  set COMPOSE_PROFILES=mssql in .env, then ./nexamart up
+#   Run the tests:    ./nexamart test        (or: docker compose --profile test run --rm tests)
+#   Stop & remove:    ./nexamart down
+#
+# Settings (bind address, ports, database passwords) come from .env; `./nexamart up` creates it from .env.example.
+# The defaults below apply when there is no .env.
+#
+# Shop:     http://127.0.0.1:8380        Academy (training dashboard):  http://127.0.0.1:8390
+#
+# Isolation: only the nginx gateway publishes ports, and only on BIND_ADDRESS (127.0.0.1). Every other container sits on the
+# "labnet" network, which is internal (no route to the internet or to the host). The gateway's own "edge" network
+# has IP masquerading disabled, so it cannot originate traffic to the internet either. No host directories are
+# mounted except read-only configuration from this folder. All credentials are local, throw-away values.
+
+name: nexamart-sqli-range
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: services/nexamart/Dockerfile
+  image: nexamart-sqli-range/app:1.0
+  restart: unless-stopped
+  networks: [labnet]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+
+x-limits: &limits
+  NEXAMART_MODE: docker
+  OAST_DOMAIN: oast.nexamart.internal
+  LAB_TIME_THRESHOLD_SECONDS: ${LAB_TIME_THRESHOLD_SECONDS:-5}
+  LAB_MAX_QUERY_SECONDS: ${LAB_MAX_QUERY_SECONDS:-12}
+  LAB_MAX_CONCURRENT_QUERIES: ${LAB_MAX_CONCURRENT_QUERIES:-4}
+  STOREFRONT_PUBLIC_URL: http://127.0.0.1:${NEXAMART_SHOP_PORT:-8380}
+  ACADEMY_PUBLIC_URL: http://127.0.0.1:${NEXAMART_ACADEMY_PORT:-8390}
+  MYSQL_HOST: mysql
+  PG_HOST: postgres
+  MSSQL_HOST: mssql
+
+x-admin: &admin
+  STATE_DSN: mysql://root:${MYSQL_ROOT_PASSWORD:-nexamart-local-root-pw}@mysql:3306/nexamart_academy
+  LIVE_STORE_DSN: mysql://storefront_svc:${STOREFRONT_DB_PASSWORD:-nexamart-local-shop-pw}@mysql:3306/nexamart
+  MYSQL_ADMIN_USER: root
+  MYSQL_ADMIN_PASSWORD: ${MYSQL_ROOT_PASSWORD:-nexamart-local-root-pw}
+  PG_ADMIN_USER: postgres
+  PG_ADMIN_PASSWORD: ${POSTGRES_PASSWORD:-nexamart-local-pg-pw}
+  MSSQL_ADMIN_USER: sa
+  MSSQL_ADMIN_PASSWORD: ${MSSQL_SA_PASSWORD:-Nexamart-local-SA-pw1}
+  OAST_API_URL: http://oast:8000
+
+services:
+  gateway:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${NEXAMART_SHOP_PORT:-8380}:8080"
+      - "${BIND_ADDRESS:-127.0.0.1}:${NEXAMART_ACADEMY_PORT:-8390}:8090"
+    volumes:
+      - ./services/gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    networks: [edge, labnet]
+    depends_on: [storefront, academy]
+
+  storefront:
+    <<: *app
+    command: ["gunicorn", "--workers", "2", "--threads", "32", "--timeout", "90", "--bind", "0.0.0.0:8000", "nexamart.wsgi:storefront_app()"]
+    environment:
+      <<: *limits
+      # least-privilege: training state (read/insert/update) and the live store; per-lab accounts come from the state
+      STATE_DSN: mysql://storefront_svc:${STOREFRONT_DB_PASSWORD:-nexamart-local-shop-pw}@mysql:3306/nexamart_academy
+      LIVE_STORE_DSN: mysql://storefront_svc:${STOREFRONT_DB_PASSWORD:-nexamart-local-shop-pw}@mysql:3306/nexamart
+    volumes:
+      - lab-files:/srv/var
+    depends_on:
+      mysql: {condition: service_healthy}
+      academy: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  academy:
+    <<: *app
+    command: ["gunicorn", "--workers", "1", "--threads", "16", "--timeout", "300", "--bind", "0.0.0.0:8000", "nexamart.wsgi:academy_app()"]
+    environment:
+      <<: [*limits, *admin]
+    volumes:
+      - lab-files:/srv/var
+    depends_on:
+      mysql: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      oast: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  oast:
+    <<: *app
+    command: ["python", "-m", "nexamart.oast.server"]
+    environment:
+      OAST_DOMAIN: oast.nexamart.internal
+      OAST_IP: 172.29.153.53
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    networks:
+      labnet:
+        ipv4_address: 172.29.153.53
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command:
+      - --local-infile=0
+      - --secure-file-priv=NULL
+      - --skip-name-resolve
+      - --max-execution-time=15000
+      - --max-connections=400
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-nexamart-local-root-pw}
+      STOREFRONT_DB_PASSWORD: ${STOREFRONT_DB_PASSWORD:-nexamart-local-shop-pw}
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./services/mysql/init:/docker-entrypoint-initdb.d:ro
+    networks: [labnet]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  postgres:
+    build: ./services/postgres
+    image: nexamart-sqli-range/postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexamart-local-pg-pw}
+      OAST_DNS_IP: 172.29.153.53
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    networks: [labnet]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  mssql:
+    profiles: [mssql]
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"          # Developer edition, local non-production use only
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Nexamart-local-SA-pw1}
+    networks: [labnet]
+
+  tests:
+    <<: *app
+    profiles: [test]
+    restart: "no"
+    command: ["python", "-m", "pytest", "-q", "tests"]
+    environment:
+      <<: [*limits, *admin]
+      NEXAMART_DATA_DIR: /tmp/nexamart-tests
+      # own training state and prefixed databases, so tests never touch the academy's lab instances
+      STATE_DSN: sqlite:////tmp/nexamart-tests/test-state.db
+      LIVE_STORE_DSN: sqlite:////tmp/nexamart-tests/test-live.db
+      LAB_DB_PREFIX: t_
+    depends_on:
+      mysql: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      oast: {condition: service_started}
+
+networks:
+  labnet:
+    internal: true
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.29.153.0/24
+  edge:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.29.154.0/24
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+
+volumes:
+  mysql-data:
+  pg-data:
+  lab-files:

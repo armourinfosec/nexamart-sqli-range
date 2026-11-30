@@ -1,0 +1,77 @@
+# ERR-01 — Verbose database errors on product pages
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: ERR-01
+order: 11
+title: Verbose database errors on product pages
+category: error
+difficulty: Beginner
+engine: mysql
+optional: false
+cwe:
+- CWE-89
+- CWE-209
+summary: Use MySQL's XML functions to leak data through error messages.
+scenario: This deployment was left with detailed error pages switched on. The product page puts the id from the
+  URL straight into its query.
+objective: Make an error page reveal the name of the database account the shop connects as (it is random for every
+  lab instance).
+application:
+  feature: product.detail
+  feature_name: Product detail page
+  route: GET /products/{productId}
+  parameter: productId (path segment)
+  query_context: Unquoted value in WHERE p.id = …
+  verbose_errors: true
+completion:
+  validator: error_discloses_db_user
+  condition: A database error message returned to the browser contained this instance's database account name, which
+    was not part of your input.
+  evidence: Database error text sent to the browser is checked for this instance's account name; echoes of your
+    own input do not count.
+prerequisites:
+- None.
+learning_objectives:
+- Read a syntax error and locate the injection point.
+- Use <code>EXTRACTVALUE()</code> / <code>UPDATEXML()</code> to raise an error that contains a query result.
+accounts: []
+hints:
+- Add a quote to the product id in the address bar.
+- An invalid XPath expression makes MySQL echo it back in an error.
+- Prefix your data with <code>0x7e</code> (a tilde) so the XPath is always invalid.
+solution:
+  walkthrough:
+  - text: Open any product, then add a quote. The error page's <em>Technical details</em> show a MySQL syntax error.
+    code: /products/1'
+  - text: 'Raise an XPATH error whose text is the current account:'
+    code: /products/1%20AND%20EXTRACTVALUE(1,CONCAT(0x7e,(SELECT%20CURRENT_USER())))
+  - text: 'The error reads <code>XPATH syntax error: ''~nx_err01_…@%''</code>. Solved.'
+source_to_sink:
+- 'Source: productId (path segment) — sent to GET /products/{productId}.'
+- 'Feature: Product detail page.'
+- While this lab runs in vulnerable mode the shop dispatches to product_detail(); otherwise the parameterised product()
+  runs.
+- 'Sink: the value is concatenated into the SQL text (Unquoted value in WHERE p.id = …) and executed by Database.raw()
+  on MySQL 8, as this lab''s own least-privilege account.'
+- 'Observed: A database error message returned to the browser contained this instance''s database account name,
+  which was not part of your input.'
+root_cause: The application builds its SQL statement by inserting productId directly into the query text, so quotes,
+  comments and keywords in the input change the statement's structure instead of being treated as data. The path
+  segment is used as-is, and detailed database errors reach the browser (CWE-209).
+remediation: 'The secure route only accepts digits, binds the id, and the error page never shows database details.
+  Keep the SQL text fixed and pass every value as a driver parameter (%s placeholders), as product() does. Defence
+  in depth: a least-privilege database account per application, statement timeouts and generic error pages.'
+engine_notes: 'MySQL''s <code>EXTRACTVALUE(xml, xpath)</code> raises <code>XPATH syntax error: ''…''</code> containing
+  the invalid XPath, truncated to 32 characters.'
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the MySQL 8 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-ERR-01
+  vulnerable: nexamart.storefront.vulnerable.catalog.product_detail
+  secure: nexamart.storefront.repositories.catalog.product
+regression_test: tests/test_labs.py::x_err01

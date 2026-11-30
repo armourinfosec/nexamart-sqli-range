@@ -1,0 +1,89 @@
+# SEC-02 — Saved searches on the account dashboard
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: SEC-02
+order: 20
+title: Saved searches on the account dashboard
+category: second
+difficulty: Advanced
+engine: mysql
+optional: false
+cwe:
+- CWE-89
+summary: Save a search that turns into a UNION query on your dashboard.
+scenario: Shoppers can save a search to be told about new arrivals. Searching is safe, and so is saving. The account
+  dashboard later re-runs every saved search with string-built SQL and shows the newest matches.
+objective: 'Sign in to the shop as the user <code>administrator</code>. The administrator''s password is random
+  and never shown, but there is a pending password-reset request for that account: its token is stored in the <code>password_resets</code>
+  table (columns <code>user_id</code>, <code>token</code>, <code>expires_at</code>, <code>used_at</code>; the administrator
+  is <code>users.id = 1</code>). Recover the token, open <code>/account/reset-password?token=…</code>, choose a
+  new password and sign in.'
+application:
+  feature: account.saved_search_matches
+  feature_name: Saved searches widget on the account dashboard
+  route: POST /search/save → GET /account
+  parameter: saved search text
+  query_context: Stored value inside LIKE '%…%' in a dashboard widget
+  verbose_errors: false
+completion:
+  validator: admin_session
+  condition: An authenticated session exists in this lab instance for the administrator account.
+  evidence: The shop's sign-in handler records which account a new session belongs to; a session for administrator
+    in this lab instance completes the lab.
+prerequisites:
+- Sign in as the customer below.
+learning_objectives:
+- Find a second-order injection by following stored data.
+- Run a UNION attack through a deferred feature.
+accounts:
+- username: casey.morgan
+  password: NexaShop!24
+  role: Customer
+  you: true
+- username: administrator
+  password: unknown — random per reset
+  role: Target account
+  you: false
+hints:
+- Searching for a quote is harmless on the search page. Save that search and visit your dashboard.
+- 'The dashboard widget shows three columns per match: id, name, price.'
+- Save a search whose text is a UNION query.
+solution:
+  walkthrough:
+  - text: 'Sign in, search for something, click <em>Save this search</em>, then open <em>My account</em>. The widget
+      runs:'
+    code: |-
+      SELECT p.id, p.name, p.price FROM products p
+      WHERE p.is_released = 1 AND p.name LIKE '%<saved text>%' ORDER BY p.created_at DESC LIMIT 4
+  - text: 'Search for and save the following text:'
+    code: zzz' UNION SELECT NULL,CONCAT(u.username,':',r.token),NULL FROM password_resets r JOIN users u ON u.id=r.user_id
+      WHERE r.used_at IS NULL AND r.expires_at>NOW()-- -
+  - text: The dashboard lists <code>administrator:&lt;token&gt;</code> as a new arrival. Reset the password with
+      the token and sign in as <code>administrator</code>. Solved.
+source_to_sink:
+- 'Source: saved search text — sent to POST /search/save → GET /account.'
+- The value is first stored safely with a parameterised INSERT; nothing happens yet.
+- Later, the saved searches widget on the account dashboard reads it back from the database.
+- While this lab runs in vulnerable mode the shop dispatches to saved_search_matches(); otherwise the parameterised
+  search_matches() runs.
+- 'Sink: the value is concatenated into the SQL text (Stored value inside LIKE ''%…%'' in a dashboard widget) and
+  executed by Database.raw() on MySQL 8, as this lab''s own least-privilege account.'
+- 'Observed: An authenticated session exists in this lab instance for the administrator account.'
+root_cause: The application builds its SQL statement by inserting saved search text directly into the query text,
+  so quotes, comments and keywords in the input change the statement's structure instead of being treated as data.
+  The search text was stored safely when you saved it, then concatenated when the dashboard re-runs it.
+remediation: 'The secure version binds the stored search text as the LIKE pattern. Keep the SQL text fixed and pass
+  every value as a driver parameter (%s placeholders), as search_matches() does. Defence in depth: a least-privilege
+  database account per application, statement timeouts and generic error pages.'
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the MySQL 8 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-SEC-02
+  vulnerable: nexamart.storefront.vulnerable.accounts.saved_search_matches
+  secure: nexamart.storefront.repositories.engagement.search_matches
+regression_test: tests/test_labs.py::x_sec02

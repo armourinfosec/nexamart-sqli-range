@@ -1,0 +1,78 @@
+# WHR-04 — Other customers' orders
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: WHR-04
+order: 4
+title: Other customers' orders
+category: where
+difficulty: Intermediate
+engine: mysql
+optional: false
+cwe:
+- CWE-89
+- CWE-639
+summary: Turn the guest order-tracking page into a list of everyone's orders.
+scenario: Guests track an order with its number and the e-mail used at checkout. Both values are concatenated into
+  one WHERE clause.
+objective: Make the tracking page return orders belonging to at least five other customers.
+application:
+  feature: orders.guest_tracking
+  feature_name: Guest order tracking
+  route: GET /orders/track
+  parameter: order_number and email (query string)
+  query_context: Two string literals joined with AND
+  verbose_errors: false
+completion:
+  validator: multi_customer_rows
+  condition: The tracking query returned orders owned by five or more distinct customers other than you.
+  evidence: Order numbers returned by the tracking query are mapped to their owners; five or more other customers
+    completes the lab.
+prerequisites:
+- Your own order number (sign in as the customer below and open <em>Orders</em>) helps but is not required.
+learning_objectives:
+- Reason about AND/OR precedence when there are two injection points.
+- Extract many records with one request.
+accounts:
+- username: casey.morgan
+  password: NexaShop!24
+  role: Customer
+  you: true
+hints:
+- Track one of your own orders to see a normal result.
+- AND binds more tightly than OR. Where you inject changes what <code>OR 1=1</code> does.
+- Injecting into the first field and commenting out the second is the simplest option.
+solution:
+  walkthrough:
+  - text: 'Open <em>Track order</em> (footer or header). The query is roughly:'
+    code: |-
+      SELECT ... FROM orders o
+      WHERE o.order_number = '<order_number>' AND o.contact_email = '<email>'
+      ORDER BY o.placed_at DESC
+  - text: 'Injecting <code>'' OR ''1''=''1</code> into the order number alone only matches the e-mail address (AND
+      wins). Comment the e-mail check out instead. Order number:'
+    code: x' OR 1=1-- -
+  - text: Any value works in the e-mail field. The page now lists hundreds of orders from many customers. Solved.
+source_to_sink:
+- 'Source: order_number and email (query string) — sent to GET /orders/track.'
+- 'Feature: Guest order tracking.'
+- While this lab runs in vulnerable mode the shop dispatches to track(); otherwise the parameterised track() runs.
+- 'Sink: the value is concatenated into the SQL text (Two string literals joined with AND) and executed by Database.raw()
+  on MySQL 8, as this lab''s own least-privilege account.'
+- 'Observed: The tracking query returned orders owned by five or more distinct customers other than you.'
+root_cause: The application builds its SQL statement by inserting order_number and email directly into the query
+  text, so quotes, comments and keywords in the input change the statement's structure instead of being treated
+  as data.
+remediation: 'Keep the SQL text fixed and pass every value as a driver parameter (%s placeholders), as track() does.
+  Defence in depth: a least-privilege database account per application, statement timeouts and generic error pages.'
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the MySQL 8 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-WHR-04
+  vulnerable: nexamart.storefront.vulnerable.orders.track
+  secure: nexamart.storefront.repositories.orders.track
+regression_test: tests/test_labs.py::x_whr04

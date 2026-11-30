@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}{{ lab.id }} · {{ lab.title }} · SQLi Range{% endblock %}
+{% block content %}
+{% set solved_now = inst and inst.solved_at %}
+<div class="lab-head">
+  <div class="crumbs"><a href="{{ url_for('dashboard') }}">Labs</a> / {{ cat_short[lab.category] }} / {{ lab.id }}</div>
+  <h1>{{ lab.title }}</h1>
+  <div class="row">
+    {% if not engine_ok %}<span class="badge b-unavailable">Unavailable</span>{% else %}<span class="badge b-{{ status }}">{{ status_label[status] }}</span>{% endif %}
+    {% if launch %}<span class="badge b-active">Running</span>{% endif %}
+    <span class="badge b-cat">{{ cat_short[lab.category] }}</span>
+    <span class="badge {{ diff_class[lab.difficulty] }}">{{ lab.difficulty }}</span>
+    {% for c in lab.cwe %}<span class="badge b-cwe">{{ c }}</span>{% endfor %}
+    <span class="badge b-cat">{{ engine_labels[lab.engine] }}</span>
+    {% if prog.first_solved_at %}<span class="small muted">Solved {{ prog.first_solved_at }} UTC</span>{% endif %}
+  </div>
+</div>
+
+<div class="grid cols-2">
+  <div class="stack">
+    <section class="card card-pad">
+      <h2>Scenario</h2>
+      <div class="prose">
+        <p>{{ lab.scenario|html }}</p>
+        <p><strong>Objective.</strong> {{ fill(lab.objective, inst)|html }}</p>
+      </div>
+    </section>
+
+    <section class="card card-pad">
+      <h2>Lab details</h2>
+      <dl class="facts">
+        <dt>Application route</dt><dd><code>{{ lab.route }}</code></dd>
+        <dt>Feature</dt><dd>{{ feature }}</dd>
+        <dt>Vulnerable input</dt><dd>{{ lab.parameter }}</dd>
+        <dt>Query context</dt><dd>{{ lab.query_context }}</dd>
+        <dt>Completion condition</dt><dd>{{ lab.success }}</dd>
+        <dt>Evidence</dt><dd>{{ evidence }}</dd>
+        <dt>Database engine</dt><dd>{{ engine_labels[lab.engine] }}{% if lab.optional %} (optional profile){% endif %}</dd>
+        <dt>Vulnerability ID</dt><dd><code>{{ lab.vuln_id }}</code></dd>
+        {% if lab.category == 'oob' and inst and inst.secrets %}
+        <dt>Collaborator domain</dt><dd><code>{{ inst.secrets.collab_domain }}</code><button class="btn btn-secondary copy" type="button" data-copy="{{ inst.secrets.collab_domain }}" style="padding:2px 8px;font-size:12px">Copy</button></dd>
+        {% endif %}
+        {% if lab.validator == 'marker_row' and inst and inst.secrets %}
+        <dt>Marker string</dt><dd><code>{{ inst.secrets.marker }}</code></dd>
+        {% endif %}
+      </dl>
+    </section>
+
+    <section class="card card-pad grid split">
+      <div><h2>Learning objectives</h2><ul class="clean">{% for p in lab.learning %}<li>{{ p|html }}</li>{% endfor %}</ul></div>
+      <div><h2>Prerequisites</h2><ul class="clean">{% for p in lab.prerequisites %}<li>{{ p|html }}</li>{% endfor %}</ul></div>
+    </section>
+
+    <section class="card card-pad table-scroll">
+      <h2>Accounts</h2>
+      {% if accounts %}
+      <table class="tbl">
+        <thead><tr><th>Username</th><th>Password</th><th>Role in this lab</th></tr></thead>
+        <tbody>
+        {% for a in accounts %}
+          <tr><td><code>{{ a.username }}</code></td><td>{% if a.password.startswith('unknown') or a.password == 'your choice' %}<span class="muted">{{ a.password }}</span>{% else %}<code>{{ a.password }}</code>{% endif %}</td><td>{{ a.role }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      {% if lab.credentials and lab.credentials[0][1] == 'casey.morgan' and learner_email %}<p class="small muted" style="margin:8px 0 0">The customer's e-mail address is <code>{{ learner_email }}</code>.</p>{% endif %}
+      {% else %}
+      <p class="muted" style="margin:0">No sign-in is needed for this lab.</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <details class="section" id="hints" open>
+        <summary>Hints ({{ lab.hints|length }})</summary>
+        <div>
+          {% for h in lab.hints[:hints_shown] %}<div class="hint"><strong>Hint {{ loop.index }}.</strong> {{ h|html }}</div>{% endfor %}
+          {% if hints_shown < lab.hints|length %}
+          <form method="post" action="{{ url_for('hint', lab_id=lab.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-secondary" type="submit" id="reveal-hint">{{ 'Show next hint' if hints_shown else 'Show first hint' }}</button>
+          </form>
+          {% else %}<p class="small muted" style="margin:0">All hints revealed.</p>{% endif %}
+        </div>
+      </details>
+      <details class="section" id="solution" {{ 'open' if prog.solution_viewed }}>
+        <summary>Solution walkthrough</summary>
+        <div>
+          {% if prog.solution_viewed %}
+          <ol class="walkthrough">{% for s in lab.walkthrough %}<li>{{ fill(s.text, inst)|html }}{% if s.code %}<pre><code>{{ fill(s.code, inst) }}</code></pre>{% endif %}</li>{% endfor %}</ol>
+          {% else %}
+          <p class="muted">Try the hints first. The walkthrough shows the complete, tested solution step by step.</p>
+          <form method="post" action="{{ url_for('solution', lab_id=lab.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-secondary" type="submit" id="reveal-solution">Show solution walkthrough</button>
+          </form>
+          {% endif %}
+        </div>
+      </details>
+      <details class="section">
+        <summary>Source-to-sink data flow</summary>
+        <div><ol class="clean">{% for step in flow %}<li>{{ step }}</li>{% endfor %}</ol></div>
+      </details>
+      <details class="section">
+        <summary>Root cause and remediation</summary>
+        <div>
+          <h3>Root cause</h3><p>{{ root_cause }}</p>
+          <h3>Remediation</h3><p>{{ remediation }}</p>
+          {% if spec %}
+          <dl class="facts">
+            <dt>Vulnerable</dt><dd><code>{{ spec.func.__module__ }}.{{ spec.func.__name__ }}</code></dd>
+            <dt>Secure reference</dt><dd><code>{{ spec.secure }}</code></dd>
+            <dt>CWE</dt><dd>{{ spec.cwe|join(', ') }}</dd>
+          </dl>
+          {% endif %}
+        </div>
+      </details>
+      <details class="section">
+        <summary>Vulnerable and secure implementation (source)</summary>
+        <div>
+          <p class="small muted">Both code paths ship in NexaMart. The vulnerable one runs only while this lab is launched in vulnerable mode; the patched build and every other lab use the parameterised version.</p>
+          {% for c in code %}
+          <div class="code-block"><div class="file">{{ c.label }} — {{ c.file }}:{{ c.start }}-{{ c.end }}</div><pre><code>{{ c.code }}</code></pre></div>
+          {% else %}<p class="muted">Source excerpts are unavailable.</p>{% endfor %}
+        </div>
+      </details>
+      <details class="section">
+        <summary>Reset procedure and manifest</summary>
+        <div>
+          <p><strong>Reset lab</strong> {{ lab.reset_procedure|html }}</p>
+          <dl class="facts">{% for k, v in manifest %}<dt>{{ k }}</dt><dd>{{ v }}</dd>{% endfor %}</dl>
+        </div>
+      </details>
+      {% if lab.engine_notes %}
+      <details class="section">
+        <summary>Database-specific notes</summary>
+        <div><p>{{ lab.engine_notes|html }}</p></div>
+      </details>
+      {% endif %}
+      <details class="section">
+        <summary>Activity</summary>
+        <div class="table-scroll">
+          {% if events %}
+          <table class="tbl"><thead><tr><th>Time (UTC)</th><th>Event</th><th>Detail</th></tr></thead>
+            <tbody>{% for e in events %}<tr><td class="small">{{ e.created_at }}</td><td>{{ e.kind }}</td><td class="small">{{ e.message }}</td></tr>{% endfor %}</tbody></table>
+          {% else %}<p class="muted" style="margin:0">No activity yet.</p>{% endif %}
+        </div>
+      </details>
+    </section>
+
+    <div class="row between">
+      {% if prev_id %}<a class="btn btn-secondary" href="{{ url_for('lab_page', lab_id=prev_id) }}">← Previous lab</a>{% else %}<span></span>{% endif %}
+      {% if next_id %}<a class="btn btn-secondary" href="{{ url_for('lab_page', lab_id=next_id) }}">Next lab →</a>{% else %}<span></span>{% endif %}
+    </div>
+  </div>
+
+  <aside class="card card-pad stack sticky">
+    <div>
+      <h2>Lab environment</h2>
+      <p class="small muted" style="margin:0">
+        {% if not engine_ok %}{{ engine_labels[lab.engine] }} is not running on this host.{% if lab.optional %} Start it with <code>docker compose --profile mssql up --build</code>.{% endif %}
+        {% elif not inst or inst.status != 'ready' %}Preparing this lab's database{% if inst and inst.status_detail %} ({{ inst.status_detail }}){% endif %}…
+        {% elif launch and launch.mode == 'secure' %}Running: patched (secure) build, launched {{ launch.at }} UTC. Repeat your exploit in NexaMart to confirm the fix holds.
+        {% elif launch %}Running: vulnerable build, launched {{ launch.at }} UTC.
+        {% else %}Not running. Launching opens NexaMart in a new tab, bound to this lab's own database.{% endif %}
+      </p>
+    </div>
+    <form method="post" action="{{ url_for('launch', lab_id=lab.id) }}" target="_blank">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-primary btn-block" type="submit" id="launch-lab" {{ 'disabled' if not engine_ok }}>{{ 'Relaunch lab (vulnerable build)' if launch and launch.mode == 'vulnerable' else 'Launch lab' }}</button>
+    </form>
+    <form method="post" action="{{ url_for('launch', lab_id=lab.id) }}" target="_blank">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="mode" value="secure">
+      <button class="btn btn-secondary btn-block" type="submit" id="launch-secure" {{ 'disabled' if not engine_ok }}>Run against the patched build</button>
+    </form>
+    <form method="post" action="{{ url_for('reset', lab_id=lab.id) }}" data-confirm="Rebuild this lab's database with new secrets?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-danger btn-block" type="submit" id="reset-lab" {{ 'disabled' if not engine_ok }}>Reset lab</button>
+    </form>
+    <a class="btn btn-secondary btn-block" href="{{ storefront_url }}" target="_blank" rel="noopener">Open NexaMart ↗</a>
+    <hr>
+    <div>
+      <h2>Check your solution</h2>
+      <p class="small muted">Checked automatically: {{ evidence }} This panel refreshes by itself.</p>
+      <div id="lab-status" data-status-url="{{ url_for('lab_status', lab_id=lab.id) }}" data-solved="{{ '1' if solved_now else '0' }}">
+        {% if solved_now %}
+          <div class="result ok"><strong>Solved!</strong> The objective was met in this lab instance.</div>
+          <div class="log" style="margin-top:10px">{{ inst.solved_at }} UTC — {{ inst.solved_how }}</div>
+        {% elif not engine_ok %}
+          <div class="result err"><strong>Unavailable.</strong> {{ engine_labels[lab.engine] }} is not running, so this lab cannot be launched.</div>
+        {% elif inst and inst.status == 'error' %}
+          <div class="result err"><strong>Problem preparing this lab.</strong></div>
+          <div class="log" style="margin-top:10px">{{ inst.status_detail }}</div>
+        {% elif not inst or inst.status != 'ready' %}
+          <div class="result info"><strong>Preparing…</strong> The lab's database is being built.</div>
+        {% elif launch %}
+          <div class="result info"><strong>Watching.</strong> Running in {{ launch.mode }} mode; this turns green as soon as the objective is met{% if launch.mode == 'secure' %} (the patched build should never get there){% endif %}.</div>
+        {% elif prog.first_solved_at %}
+          <div class="result fail"><strong>Not solved in this instance.</strong> You solved this lab before; it has been reset since.</div>
+        {% else %}
+          <div class="result fail"><strong>Not solved yet.</strong> Launch the lab and complete the objective.</div>
+        {% endif %}
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% from "macros.html" import star_row with context %}
+{% if reviews %}
+  {% for r in reviews %}
+  <article class="review">
+    {{ star_row(r.rating) }} <b>{{ r.title }}</b>
+    <div class="who">{{ r.author_name }}{% if r.created_at %} · {{ r.created_at|day }}{% endif %}</div>
+    <p>{{ r.body }}</p>
+  </article>
+  {% endfor %}
+{% else %}
+  <p class="muted">No reviews match this filter yet.</p>
+{% endif %}

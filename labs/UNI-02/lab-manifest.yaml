@@ -1,0 +1,75 @@
+# UNI-02 — Find a column that holds text
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: UNI-02
+order: 7
+title: Find a column that holds text
+category: union
+difficulty: Beginner
+engine: postgres
+optional: false
+cwe:
+- CWE-89
+summary: Use PostgreSQL's strict UNION type checking to locate a text column.
+scenario: The trade price list is served from PostgreSQL. Its query concatenates the category slug and returns five
+  typed columns.
+objective: Make the price list display the string <code>{marker}</code> (shown in the lab panel) returned by the
+  database.
+application:
+  feature: catalog.price_list
+  feature_name: Trade price list for business customers
+  route: GET /catalog/price-list
+  parameter: category (query string)
+  query_context: String literal in WHERE; five typed columns (integer, text, numeric, numeric, bigint)
+  verbose_errors: false
+completion:
+  validator: marker_row
+  condition: A row returned by the price-list query contains this instance's random marker string.
+  evidence: The price-list rows are checked for this instance's random marker string.
+prerequisites:
+- Knowing how to find the column count (UNI-01).
+learning_objectives:
+- See how PostgreSQL rejects mismatched UNION column types.
+- Locate a column that can carry text data.
+accounts: []
+hints:
+- First find the number of columns with <code>UNION SELECT NULL,…</code>. PostgreSQL comments are <code>--</code>.
+- Replace one NULL at a time with <code>'abc'</code>. Which position does not cause an error?
+solution:
+  walkthrough:
+  - text: Open <em>Business → Trade price list</em> and pick a category.
+    code: /catalog/price-list?category=audio
+  - text: 'Five columns are returned:'
+    code: /catalog/price-list?category=audio'+UNION+SELECT+NULL,NULL,NULL,NULL,NULL--
+  - text: Try a string in each position. Only the second (SKU) column accepts it; the others fail because PostgreSQL
+      won't turn <code>'abc'</code> into an integer or numeric value.
+    code: /catalog/price-list?category=audio'+UNION+SELECT+NULL,'{marker}',NULL,NULL,NULL--
+  - text: The marker appears in the SKU column. Solved.
+source_to_sink:
+- 'Source: category (query string) — sent to GET /catalog/price-list.'
+- 'Feature: Trade price list for business customers.'
+- While this lab runs in vulnerable mode the shop dispatches to price_list_postgres(); otherwise the parameterised
+  price_list() runs.
+- 'Sink: the value is concatenated into the SQL text (String literal in WHERE; five typed columns (integer, text,
+  numeric, numeric, bigint)) and executed by Database.raw() on PostgreSQL 16, as this lab''s own least-privilege
+  account.'
+- 'Observed: A row returned by the price-list query contains this instance''s random marker string.'
+root_cause: The application builds its SQL statement by inserting category directly into the query text, so quotes,
+  comments and keywords in the input change the statement's structure instead of being treated as data.
+remediation: 'Keep the SQL text fixed and pass every value as a driver parameter (%s placeholders), as price_list()
+  does. Defence in depth: a least-privilege database account per application, statement timeouts and generic error
+  pages.'
+engine_notes: 'PostgreSQL resolves UNION column types strictly: putting <code>''abc''</code> in an integer or numeric
+  position raises <code>invalid input syntax for type …</code>. MySQL silently converts instead.'
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the PostgreSQL 16 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-UNI-02
+  vulnerable: nexamart.storefront.vulnerable.catalog.price_list_postgres
+  secure: nexamart.storefront.repositories.catalog.price_list
+regression_test: tests/test_labs.py::x_uni02

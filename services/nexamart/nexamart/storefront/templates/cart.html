@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty, csrf with context %}
+{% block title %}Your basket — NexaMart{% endblock %}
+{% block content %}
+<h1>Your basket</h1>
+{% if lines %}
+<div class="cart">
+  <form class="card pad" method="post" action="{{ url_for('shop.cart_update') }}">{{ csrf() }}
+    {% for l in lines %}
+    <div class="line">
+      <img src="{{ product_img(l) }}" alt="">
+      <div><a href="{{ url_for('shop.product', product_ref=l.id) }}"><b>{{ l.name }}</b></a><div class="muted small">{{ l.brand }} · SKU {{ l.sku }}</div></div>
+      <input type="number" name="qty_{{ l.id }}" value="{{ l.qty }}" min="0" max="10" aria-label="Quantity">
+      <div class="right"><b>{{ l.line_total|money }}</b><div class="muted small">{{ l.price|money }} each</div></div>
+    </div>
+    {% endfor %}
+    <p style="margin-top:14px"><button class="btn" type="submit">Update basket</button> <span class="muted small">Set a quantity to 0 to remove an item.</span></p>
+  </form>
+  <aside class="card pad summary">
+    <h2>Order summary</h2>
+    <dl>
+      <dt>Subtotal</dt><dd>{{ totals.subtotal|money }}</dd>
+      {% if coupon %}<dt>Promo {{ coupon.code }}</dt><dd>−{{ totals.discount|money }}</dd>{% endif %}
+      <dt>Shipping</dt><dd>{{ 'Free' if not totals.shipping else totals.shipping|money }}</dd>
+      <dt>Estimated tax</dt><dd>{{ totals.tax|money }}</dd>
+      <dt class="total">Total</dt><dd class="total">{{ totals.total|money }}</dd>
+    </dl>
+    {% if totals.coupon_note %}<p class="small" style="color:var(--warn)">{{ totals.coupon_note }}</p>{% endif %}
+    {% if coupon %}
+      <form method="post" action="{{ url_for('shop.cart_coupon_remove') }}" style="margin-top:12px">{{ csrf() }}<p class="small"><b>{{ coupon.code }}</b> — {{ coupon.description }} <button class="btn link small" type="submit">Remove</button></p></form>
+    {% else %}
+      <form method="post" action="{{ url_for('shop.cart_coupon') }}" style="display:flex;gap:8px;margin-top:14px">{{ csrf() }}
+        <input type="text" name="code" placeholder="Promo code" aria-label="Promo code"><button class="btn" type="submit">Apply</button>
+      </form>
+    {% endif %}
+    <a class="btn accent block" style="margin-top:14px" href="{{ url_for('shop.checkout') }}">Checkout</a>
+  </aside>
+</div>
+{% else %}
+  {{ empty('Your basket is empty', 'Browse our best sellers and add something you love.') }}
+  <p style="text-align:center;margin-top:14px"><a class="btn primary" href="{{ url_for('shop.products') }}">Start shopping</a></p>
+{% endif %}
+{% endblock %}

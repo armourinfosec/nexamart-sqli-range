@@ -1,0 +1,159 @@
+# Installation
+
+## Requirements
+
+| Requirement | Notes |
+|---|---|
+| Docker Engine with Compose v2 | `docker compose version` must work. Recent engines (28.x) were used during development. |
+| Shell tools | `bash` and `curl` for the `./nexamart` launcher. |
+| Disk | About 3 GB for the default images (MySQL 8.4, PostgreSQL 16, Python 3.12, nginx); about 1.5 GB more for the optional SQL Server image. |
+| Memory | About 2 GB for the default stack; SQL Server needs at least 2 GB more. |
+| CPU architecture | Default stack: x86-64 or ARM64. SQL Server images are x86-64 only. |
+| Free local ports | `8380` (shop) and `8390` (academy) on `127.0.0.1`. Both can be changed, see [Configuration](#configuration). |
+| Network at build time | Pulling images and `pip install` need internet access. At **run time** nothing needs it. |
+
+> The defaults avoid `8080`, which Burp Suite's proxy listener uses out of the box.
+
+
+## Start the environment
+
+```bash
+./nexamart up
+```
+
+`up` checks Docker, creates `.env` from `.env.example` the first time (every `change-me` becomes a random value; if
+this computer already has the range's databases, their existing local passwords are kept so labs and progress
+survive), builds the images, starts everything and waits until the shop and the academy answer. It then prints the
+URLs. `python3 main.py` runs the same command and opens the academy in your browser. Plain
+`docker compose up --build` still works and uses the same `.env` (or the built-in defaults when there is none).
+
+On first start the services come up in this order:
+
+1. `mysql` initialises and runs `services/mysql/init/00-bootstrap.sh`, which creates the `nexamart_academy` (training
+   state) and `nexamart` (live store) schemas and the shop's `storefront_svc` account.
+2. `postgres` starts from the image built in `services/postgres/`. Its entrypoint points the container's DNS at the
+   local collaborator.
+3. `oast` (the collaborator) starts on a fixed internal address.
+4. `academy` creates the training-state tables, builds a template database per engine from the schema and seed
+   data, builds the live store, then provisions every lab whose engine is online. This takes a minute or two
+   the first time, and lab cards show **Preparing…** until their instance is ready.
+5. `storefront` starts once the training state exists.
+6. `gateway` (nginx) publishes the shop and the academy on `127.0.0.1`.
+
+Open the academy at <http://127.0.0.1:8390>. The shop is at <http://127.0.0.1:8380>. Without a lab launched it is the
+"live" store and runs only the secure code.
+
+### Optional SQL Server labs
+
+Set `COMPOSE_PROFILES=mssql` in `.env`, then:
+
+```bash
+./nexamart up
+```
+
+This adds `mcr.microsoft.com/mssql/server:2022-latest` (Developer edition, licence accepted for local non-production
+use through `ACCEPT_EULA=Y` in `docker-compose.yml`). SQL Server takes 20 to 40 seconds to accept connections. The
+academy marks MSS-01 and MSS-02 as offline until it can reach the server, then provisions them the first time you
+open or launch them.
+
+### Optional PostgreSQL HTTP extension
+
+`services/postgres/Dockerfile` tries to install `postgresql-16-http` (pgsql-http, which provides `http_get`) from the
+PGDG package mirror. If the mirror is unreachable at build time, the build continues without it. In that case
+OOB-02 still works over DNS (and the PostgreSQL start-up packet), and the academy's **Environment** page lists which
+extensions are actually available. To skip the attempt:
+
+```bash
+docker compose build --build-arg INSTALL_PGSQL_HTTP=false postgres
+```
+
+## Using the labs
+
+1. Open a lab in the academy and read the scenario, objective and prerequisites. Some labs list a customer account
+   (`casey.morgan` / `NexaShop!24`) to sign in with.
+2. Press **Launch lab**. The academy issues a signed ticket, valid for 300 seconds, and the shop exchanges it for a
+   session bound to that lab instance.
+3. Work in the shop with your browser or an intercepting proxy. Tools such as sqlmap or curl must send the shop's
+   `nexamart_session` cookie, which carries the lab binding.
+4. The lab page polls its status and shows **Solved** once the validator sees the objective met.
+5. **Launch the secure version** binds the same data to the parameterised code, so you can confirm a payload no
+   longer works.
+6. **Reset lab** rebuilds only that lab's database from its template and rotates every secret. Shop sessions bound
+   to the previous instance are signed out automatically.
+
+## Configuration
+
+Settings live in `.env` next to `docker-compose.yml`; `.env.example` lists every one with a safe default and
+`./nexamart up` creates `.env` from it. `.env` is git-ignored.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `BIND_ADDRESS` | `127.0.0.1` | Interface the gateway publishes on. Keep `127.0.0.1`; the launcher warns about anything else. |
+| `NEXAMART_SHOP_PORT` | `8380` | Local port for the shop |
+| `NEXAMART_ACADEMY_PORT` | `8390` | Local port for the academy |
+| `LAB_TIME_THRESHOLD_SECONDS` | `5` | Statement time that completes TIM-01 / MSS-02 |
+| `LAB_MAX_QUERY_SECONDS` | `12` | Hard cap; any injected statement still running is cancelled |
+| `LAB_MAX_CONCURRENT_QUERIES` | `4` | Injected statements allowed at once per lab, per shop worker |
+| `COMPOSE_PROFILES` | empty | `mssql` adds the two SQL Server labs |
+| `MYSQL_ROOT_PASSWORD`, `STOREFRONT_DB_PASSWORD`, `POSTGRES_PASSWORD`, `MSSQL_SA_PASSWORD` | `change-me` → random | Internal database passwords, fixed when a database is first created |
+
+```bash
+# for example, move the ports: edit .env, then
+./nexamart up
+```
+
+If you change the ports, the academy's launch links follow automatically, because `STOREFRONT_PUBLIC_URL` is derived
+from `NEXAMART_SHOP_PORT`.
+
+The database passwords only work inside the internal Docker network. A database keeps the password it was created
+with, so to change one later run `./nexamart down` first (this removes every lab database and all progress).
+
+## Run the tests
+
+```bash
+./nexamart test                 # same as: docker compose --profile test run --rm tests
+```
+
+The `tests` service runs `pytest` inside the internal network against the real MySQL, PostgreSQL and collaborator
+(and SQL Server if that profile is running). It uses its own SQLite training state and prefixes its databases with
+`t_` (`LAB_DB_PREFIX`), so it never touches the academy's lab instances.
+
+Locally, without Docker, only the tests that need no external engine run. The rest are skipped:
+
+```bash
+python3 -m pytest -q tests
+```
+
+## Preview without Docker
+
+For a quick look (SQLite lab only), with Python 3.11+, Flask and PyYAML installed:
+
+```bash
+python3 main.py --preview
+```
+
+This serves the shop on `127.0.0.1:8380` and the academy on `127.0.0.1:8390` from one process, with state in
+`app/var/`. MySQL, PostgreSQL and SQL Server labs show as **Engine offline**. Two helper modes exist for automated
+checks:
+
+```bash
+python3 main.py --screenshot shots/labs.png   # start, capture the academy's Labs page with headless Chromium, exit
+python3 main.py --self-test shots/self.json   # browse and buy, solve SQL-01, verify secure mode and reset, exit
+```
+
+## Reset labs
+
+```bash
+./nexamart reset WHR-01   # rebuild one lab's database with fresh secrets
+./nexamart reset          # every lab (progress is kept; clear it on the academy's Progress page)
+```
+
+## Stop and remove
+
+```bash
+./nexamart stop   # stop, keep data
+./nexamart down   # stop and remove everything: containers, volumes (all lab databases and progress), networks,
+                  # the lab's own images. .env is kept.
+```
+
+For preview mode, stop the process with `Ctrl+C` and delete `app/var/` to start fresh.

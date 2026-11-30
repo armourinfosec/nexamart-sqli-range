@@ -1,0 +1,83 @@
+# BLD-02 — Sign-in response differences
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: BLD-02
+order: 13
+title: Sign-in response differences
+category: blind
+difficulty: Intermediate
+engine: mysql
+optional: false
+cwe:
+- CWE-89
+- CWE-204
+summary: Use “unknown user” versus “wrong password” as a Boolean oracle.
+scenario: This build looks the account up by username, then checks the password in application code, so the classic
+  bypass does not work. Its error messages, however, tell an unknown username apart from a wrong password.
+objective: 'Sign in to the shop as the user <code>administrator</code>. The administrator''s password is random
+  and never shown, but there is a pending password-reset request for that account: its token is stored in the <code>password_resets</code>
+  table (columns <code>user_id</code>, <code>token</code>, <code>expires_at</code>, <code>used_at</code>; the administrator
+  is <code>users.id = 1</code>). Recover the token, open <code>/account/reset-password?token=…</code>, choose a
+  new password and sign in.'
+application:
+  feature: auth.login
+  feature_name: Customer sign-in form
+  route: POST /account/login
+  parameter: username (form field)
+  query_context: String literal in WHERE; the app verifies the password itself
+  verbose_errors: false
+completion:
+  validator: admin_session
+  condition: An authenticated session exists in this lab instance for the administrator account.
+  evidence: The shop's sign-in handler records which account a new session belongs to; a session for administrator
+    in this lab instance completes the lab.
+prerequisites:
+- An automated attack tool; the form has a CSRF token that stays the same for your session.
+learning_objectives:
+- Exploit authentication state differences.
+- See why a password check in code does not make string-built SQL safe.
+accounts:
+- username: administrator
+  password: unknown — random per reset
+  role: Target account
+  you: false
+hints:
+- Compare the message for <code>administrator</code> with the message for <code>nosuchuser</code>.
+- <code>administrator' AND 1=1-- -</code> and <code>administrator' AND 1=2-- -</code> give different messages.
+- Ask questions about the reset token with <code>SUBSTRING()</code>.
+solution:
+  walkthrough:
+  - text: Sign in with <code>administrator</code> / <code>x</code> → “The password you entered is incorrect.” With
+      <code>nosuchuser</code> → “We couldn't find an account with that username.”
+  - text: 'These two messages are your true/false signal. Username:'
+    code: administrator' AND SUBSTRING((SELECT token FROM password_resets WHERE user_id=1 AND used_at IS NULL LIMIT
+      1),1,1)='a'-- -
+  - text: Repeat for positions 1–20 and characters a–z, 0–9, then use the token at <code>/account/reset-password?token=…</code>.
+      Solved once you sign in as <code>administrator</code>.
+source_to_sink:
+- 'Source: username (form field) — sent to POST /account/login.'
+- 'Feature: Customer sign-in form.'
+- While this lab runs in vulnerable mode the shop dispatches to login_lookup_then_verify(); otherwise the parameterised
+  authenticate() runs.
+- 'Sink: the value is concatenated into the SQL text (String literal in WHERE; the app verifies the password itself)
+  and executed by Database.raw() on MySQL 8, as this lab''s own least-privilege account.'
+- 'Observed: An authenticated session exists in this lab instance for the administrator account.'
+root_cause: The application builds its SQL statement by inserting username directly into the query text, so quotes,
+  comments and keywords in the input change the statement's structure instead of being treated as data. The sign-in
+  form also tells an unknown username apart from a wrong password (CWE-204), which turns the injected condition
+  into a yes/no answer.
+remediation: 'The secure version also answers every failed sign-in with one generic message. Keep the SQL text fixed
+  and pass every value as a driver parameter (%s placeholders), as authenticate() does. Defence in depth: a least-privilege
+  database account per application, statement timeouts and generic error pages.'
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the MySQL 8 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-BLD-02
+  vulnerable: nexamart.storefront.vulnerable.accounts.login_lookup_then_verify
+  secure: nexamart.storefront.repositories.accounts.authenticate
+regression_test: tests/test_labs.py::x_bld02

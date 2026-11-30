@@ -1,0 +1,73 @@
+# TIM-01 — Campaign attribution delay
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: TIM-01
+order: 15
+title: Campaign attribution delay
+category: time
+difficulty: Intermediate
+engine: mysql
+optional: false
+cwe:
+- CWE-89
+summary: Prove an injection exists when the page never changes.
+scenario: Marketing links carry <code>utm_campaign</code>. Every page looks the campaign up to attribute the visit.
+  The result is never shown and failures are silently ignored.
+objective: Make the campaign lookup take at least {threshold} seconds (delays are capped at {cap} seconds).
+application:
+  feature: marketing.attribution
+  feature_name: Marketing campaign attribution
+  route: Every page
+  parameter: utm_campaign (query string)
+  query_context: String literal in WHERE; result never displayed, errors suppressed
+  verbose_errors: false
+completion:
+  validator: slow_statement
+  condition: The injected statement ran for at least the configured threshold, measured by the shop.
+  evidence: The shop times the injected statement itself; {threshold} seconds or more completes the lab (statements
+    are cancelled at {cap} seconds).
+prerequisites:
+- None.
+learning_objectives:
+- Use <code>SLEEP()</code> to create a time-based oracle.
+- Avoid per-row evaluation pitfalls (a WHERE that matches no rows never sleeps).
+accounts: []
+hints:
+- 'Add <code>utm_campaign=spring-event</code> to any URL: nothing visible happens.'
+- <code>x' AND SLEEP(6)-- -</code> does nothing — why? (Which rows would it be evaluated for?)
+- 'Make SLEEP run once regardless of rows: a UNION or a derived table.'
+solution:
+  walkthrough:
+  - text: 'The lookup is roughly:'
+    code: SELECT id FROM marketing_campaigns WHERE code = '<utm_campaign>'
+  - text: 'Make the database pause for six seconds:'
+    code: /?utm_campaign=x'+UNION+SELECT+SLEEP(6)--+-
+  - text: The page takes about six seconds to load. Solved.
+source_to_sink:
+- 'Source: utm_campaign (query string) — sent to Every page.'
+- 'Feature: Marketing campaign attribution.'
+- While this lab runs in vulnerable mode the shop dispatches to campaign_mysql(); otherwise the parameterised campaign()
+  runs.
+- 'Sink: the value is concatenated into the SQL text (String literal in WHERE; result never displayed, errors suppressed)
+  and executed by Database.raw() on MySQL 8, as this lab''s own least-privilege account.'
+- 'Observed: The injected statement ran for at least the configured threshold, measured by the shop.'
+root_cause: The application builds its SQL statement by inserting utm_campaign directly into the query text, so
+  quotes, comments and keywords in the input change the statement's structure instead of being treated as data.
+  Nothing about the lookup is shown and errors are swallowed, so only its duration leaks.
+remediation: 'Keep the SQL text fixed and pass every value as a driver parameter (%s placeholders), as campaign()
+  does. Defence in depth: a least-privilege database account per application, statement timeouts and generic error
+  pages.'
+engine_notes: MySQL evaluates SLEEP() per row. A derived table (<code>SELECT 1 FROM (SELECT SLEEP(n)) x</code>)
+  or a UNION runs it exactly once.
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the MySQL 8 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-TIM-01
+  vulnerable: nexamart.storefront.vulnerable.engagement.campaign_mysql
+  secure: nexamart.storefront.repositories.engagement.campaign
+regression_test: tests/test_labs.py::x_tim01

@@ -1,0 +1,146 @@
+# Lab catalogue
+
+23 labs: 21 run by default and 2 need the optional SQL Server profile.
+
+| Level | Count | Typical shape |
+|---|---|---|
+| Beginner | 7 | One injection point, visible results or errors, basic techniques |
+| Intermediate | 9 | Several parameters, sign-in required, blind techniques, data extraction |
+| Advanced | 7 | Second-order, multi-step workflows, little or no feedback, engine-specific behaviour |
+
+| Engine | Labs |
+|---|---|
+| MySQL 8.4 | 16 |
+| PostgreSQL 16 | 4 |
+| SQLite 3 | 1 |
+| SQL Server 2022 (optional) | 2 |
+
+The source of truth is `labs/<lab-id>/lab-manifest.yaml`, one folder per lab (the folder name is the lab id). Each lab page in the academy shows the scenario, prerequisites,
+learning objectives, progressive hints and a full, step-by-step **solution walkthrough** with working payloads, with
+instance values such as the collaborator domain or marker string filled in. The walkthroughs are not repeated here.
+
+## Summary table
+
+| ID | Title | Class | Level | Engine | Route · parameter | Completed when |
+|---|---|---|---|---|---|---|
+| WHR-01 | Unreleased products in the category filter | WHERE (string) | Beginner | MySQL | `GET /products` · `category` | The listing query returned at least one product with `is_released = 0` |
+| WHR-02 | Sign in as the administrator | WHERE / auth bypass | Beginner | MySQL | `POST /account/login` · `username` | A session exists for `administrator` |
+| WHR-03 | Internal stock locations | WHERE (numeric) | Beginner | MySQL | `GET /products/{id}/availability` · `region` | Stock rows from a non-public location were returned |
+| WHR-04 | Other customers' orders | WHERE (two parameters) | Intermediate | MySQL | `GET /orders/track` · `order_number`, `email` | Orders of ≥ 5 other customers were returned |
+| WHR-05 | Staff-only discount | WHERE (string) | Intermediate | MySQL | `POST /cart/coupon` · `code` | An order was placed with an internal coupon |
+| UNI-01 | Determine the number of columns | UNION | Beginner | MySQL | `GET /search` · `q` | The search returned a row made only of NULLs |
+| UNI-02 | Find a column that holds text | UNION (type matching) | Beginner | PostgreSQL | `GET /catalog/price-list` · `category` | The database returned the instance's random marker |
+| UNI-03 | Read the database version | UNION (numeric IN-list) | Beginner | MySQL | `GET /products/compare` · `ids` | The server version came back from a query, not from the input |
+| UNI-04 | Take over an account using other tables | UNION + information_schema | Intermediate | MySQL | `GET /products/{id}/reviews` · `rating` | A session exists for `administrator` |
+| UNI-05 | A customer's record through one text column | UNION (single text column) | Intermediate | MySQL | `GET /catalog/price-list` · `category` | Dana Whitfield's e-mail and phone were returned |
+| ERR-01 | Verbose database errors on product pages | Error-based | Beginner | MySQL | `GET /products/{productId}` · path | A DB error disclosed the random lab account name |
+| BLD-01 | The welcome-back cookie | Boolean blind | Intermediate | MySQL | every page · cookie `nx_vid` | A session exists for `administrator` |
+| BLD-02 | Sign-in response differences | Boolean blind (auth state) | Intermediate | MySQL | `POST /account/login` · `username` | A session exists for `administrator` |
+| BLD-03 | Sorting order history | Blind (ORDER BY) | Advanced | MySQL | `GET /account/orders` · `sort` | A session exists for `administrator` |
+| TIM-01 | Campaign attribution delay | Time-based | Intermediate | MySQL | every page · `utm_campaign` | The injected statement ran ≥ threshold (default 5 s) |
+| TIM-02 | Back-in-stock alerts | Time-based extraction | Advanced | PostgreSQL | `POST /products/{id}/notify` · `email` | A session exists for `administrator` |
+| OOB-01 | Order export: trigger a lookup | Out-of-band (DNS) | Advanced | PostgreSQL | `POST /account/orders/export` · `from_date` | The collaborator logged an interaction for this lab's domain |
+| OOB-02 | Order export: exfiltrate over DNS or HTTP | Out-of-band (exfiltration) | Advanced | PostgreSQL | `POST /account/orders/export` · `from_date` | The collaborator received the instance's reset token |
+| SEC-01 | A stored username changes someone else's password | Second-order | Advanced | MySQL | `POST /account/register` → `POST /account/password` | A session exists for `administrator` |
+| SEC-02 | Saved searches on the account dashboard | Second-order | Advanced | MySQL | `POST /search/save` → `GET /account` | A session exists for `administrator` |
+| SQL-01 | Help Center search on SQLite | Engine-specific (UNION) | Intermediate | SQLite | `GET /support/help` · `q` | The hidden Helpdesk Sync API key was returned |
+| MSS-01 | SQL Server conversion errors | Engine-specific (error-based) | Advanced | SQL Server ¹ | `GET /catalog/price-list` · `category` | A session exists for `administrator` |
+| MSS-02 | Stacked WAITFOR DELAY | Engine-specific (time-based) | Intermediate | SQL Server ¹ | every page · `utm_campaign` | The injected batch ran ≥ threshold |
+
+¹ Optional: set `COMPOSE_PROFILES=mssql` in `.env`, then `./nexamart up`.
+
+Several labs share one objective: **take over the administrator account**. The administrator's password is random
+and never shown. Each instance has a pending password reset for the administrator (`users.id = 1`), stored in
+`password_resets`. Recover that token through the lab's vulnerability, open `/account/reset-password?token=…`,
+choose a password and sign in as `administrator`.
+
+Accounts provided where a lab needs them:
+
+| Role | Username | Password |
+|---|---|---|
+| Customer | `casey.morgan` | `NexaShop!24` |
+
+## Labs in detail
+
+### SQL injection in WHERE clauses
+
+| ID | Objective | Business reason for the feature |
+|---|---|---|
+| WHR-01 | Make any category page display at least one unreleased product. | Embargoed launches live in the catalogue table behind an `is_released` flag. |
+| WHR-02 | Sign in as `administrator` without knowing the password. | The legacy login checks username and salted hash in one SQL statement. |
+| WHR-03 | List stock from a distribution centre, returns hub or employee store. | The "Check store availability" widget sends a numeric region id. |
+| WHR-04 | Make guest order tracking return orders of at least five other customers. | Guests track orders by order number plus checkout e-mail. |
+| WHR-05 | Place an order that uses an internal staff coupon. | The promo-code box applies the first coupon the lookup returns. |
+
+### UNION-based
+
+| ID | Objective | Notes |
+|---|---|---|
+| UNI-01 | Return an extra all-NULL row from the site search. | Four columns. |
+| UNI-02 | Make the trade price list show the instance's marker string. | PostgreSQL rejects text in integer or numeric UNION columns; only the SKU column accepts it. |
+| UNI-03 | Show the MySQL server version in the comparison table. | Break out of `IN ( … )`. |
+| UNI-04 | Enumerate `information_schema`, read the reset token, take over the administrator. | Five columns in the review filter. |
+| UNI-05 | Retrieve Dana Whitfield's e-mail address and phone number. | MySQL converts UNION types itself; the page's number formatting leaves only the SKU column for text, so values are concatenated. |
+
+### Error-based
+
+| ID | Objective | Notes |
+|---|---|---|
+| ERR-01 | Make an error page reveal the database account the shop connects as. | Detailed errors are switched on for this lab; `EXTRACTVALUE()` / `UPDATEXML()` XPath errors carry query results (32-character limit). |
+| MSS-01 | Read the reset token from a `CONVERT(int, …)` error and take over the administrator. | SQL Server, detailed errors on. |
+
+### Blind
+
+| ID | Objective | Oracle |
+|---|---|---|
+| BLD-01 | Take over the administrator. | The "Welcome back!" greeting appears or not, depending on the `nx_vid` cookie lookup. |
+| BLD-02 | Take over the administrator. | "We couldn't find an account…" versus "The password you entered is incorrect." |
+| BLD-03 | Take over the administrator. | The order of rows or a generic error page, from an expression in `ORDER BY`. |
+
+### Time-based
+
+| ID | Objective | Notes |
+|---|---|---|
+| TIM-01 | Make the campaign lookup take at least the threshold. | MySQL evaluates `SLEEP()` per row; a UNION or derived table runs it once. |
+| TIM-02 | Take over the administrator using conditional `pg_sleep()`. | The response is identical whatever happens; stacked statements are accepted. |
+| MSS-02 | Make the lookup take at least the threshold with `WAITFOR DELAY`. | T-SQL batches allow stacked statements. |
+
+Delays are capped at `LAB_MAX_QUERY_SECONDS` (default 12 s); the threshold is `LAB_TIME_THRESHOLD_SECONDS` (default 5 s).
+
+### Out-of-band
+
+| ID | Objective | Notes |
+|---|---|---|
+| OOB-01 | Make the database look up this lab's collaborator domain. | The export query runs in a background job, so results, errors and timing never reach you. `dblink_connect()` resolves the host name before authenticating; non-superusers must include `password=` in the connection string. |
+| OOB-02 | Deliver the administrator's reset token to the collaborator in a DNS name or HTTP request. | DNS labels hold at most 63 characters. `http_get()` works only if `pgsql-http` was installed (see the academy's Environment page). |
+
+Interactions appear in the academy under **Collaborator**, showing the interaction id, timestamp, type, lab and
+extracted value.
+
+### Second-order
+
+| ID | Objective | Where the stored value is used |
+|---|---|---|
+| SEC-01 | Change the administrator's password through your own account. | Registration stores the username with a parameterised INSERT; the change-password feature reads it back and concatenates it into an `UPDATE … WHERE username = '…'`. |
+| SEC-02 | Take over the administrator. | Saving a search is safe; the account dashboard re-runs every saved search with string-built SQL and lists "new arrivals". |
+
+### Database-specific
+
+| ID | Objective | Engine specifics |
+|---|---|---|
+| SQL-01 | Find the Helpdesk Sync production API key in a table the shop never mentions. | No `information_schema`; use `sqlite_master` (`type, name, tbl_name, sql`). `||` concatenation, `sqlite_version()`, and the Python driver refuses stacked statements. |
+| UNI-02, TIM-02, OOB-01/02 | see above | PostgreSQL strict UNION typing, `pg_sleep()` returning `void`, `dblink`, optional `http`. |
+| MSS-01, MSS-02 | see above | `CONVERT` conversion errors, `TOP`, `WAITFOR DELAY`, batches. |
+
+## Engine differences at a glance
+
+| Topic | MySQL | PostgreSQL | SQLite | SQL Server |
+|---|---|---|---|---|
+| Comment | `-- ` (needs a trailing space) or `#` | `--` | `--` | `--` |
+| Version | `@@version`, `VERSION()` | `version()` | `sqlite_version()` | `@@VERSION` |
+| Catalogue | `information_schema` | `information_schema`, `pg_catalog` | `sqlite_master` | `information_schema`, `sys.*` |
+| Concatenation | `CONCAT()`, `CONCAT_WS()` | `||` | `||` | `+` |
+| UNION type checking | Converts silently | Strict, errors on mismatch | Dynamic typing | Strict, errors on mismatch |
+| Delay | `SLEEP(n)` | `pg_sleep(n)` | none built in | `WAITFOR DELAY 'h:m:s'` |
+| Stacked statements here | No (driver default) | Yes (no bound parameters) | No (driver refuses) | Yes (T-SQL batch) |
+| Error-based helpers | `EXTRACTVALUE`, `UPDATEXML` | `CAST(… AS int)` | n/a | `CONVERT(int, …)` |

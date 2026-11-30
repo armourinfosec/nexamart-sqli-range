@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Order confirmed — NexaMart{% endblock %}
+{% block content %}
+<div class="card pad" style="max-width:720px;margin:0 auto;text-align:center">
+  <div style="font-size:2.6rem">✓</div>
+  <h1>Thank you — your order is confirmed</h1>
+  <p class="muted">Order <b>{{ order.order_number }}</b> · confirmation sent to {{ order.contact_email }}</p>
+  <div class="table-wrap" style="text-align:left;margin:18px 0"><table class="data">
+    <thead><tr><th>Item</th><th class="right">Qty</th><th class="right">Total</th></tr></thead>
+    <tbody>{% for i in items %}<tr><td>{{ i.product_name }}</td><td class="right">{{ i.quantity }}</td><td class="right">{{ i.line_total|money }}</td></tr>{% endfor %}
+    {% if order.discount_total|float > 0 %}<tr><td>Discount</td><td></td><td class="right">−{{ order.discount_total|money }}</td></tr>{% endif %}
+    <tr><td><b>Total charged</b></td><td></td><td class="right"><b>{{ order.grand_total|money }}</b></td></tr></tbody>
+  </table></div>
+  <a class="btn primary" href="{{ url_for('account.order_detail', order_number=order.order_number) }}">View order</a>
+  <a class="btn" href="{{ url_for('shop.products') }}">Continue shopping</a>
+</div>
+{% endblock %}

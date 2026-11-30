@@ -1,0 +1,14 @@
+# Build context is the repository root. Keep secrets, runtime data and docs out of the images.
+.git/
+.github/
+.env
+.env.*
+var/
+shots/
+**/var/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+docs/
+*.md
+mechanics.json

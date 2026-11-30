@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "macros.html" import status, empty with context %}
+{% block title %}Track your order — NexaMart{% endblock %}
+{% block content %}
+<div style="max-width:880px;margin:0 auto">
+<h1>Track your order</h1>
+<p class="muted">No account needed. Enter your order number and the e-mail address you used at checkout.</p>
+<form class="card pad" method="get" action="{{ url_for('shop.track') }}">
+  <div class="row2">
+    <div class="field"><label>Order number</label><input type="text" name="order_number" placeholder="NX-1234567" value="{{ order_number }}" required></div>
+    <div class="field"><label>E-mail address</label><input type="text" name="email" placeholder="you@example.com" value="{{ email }}" required></div>
+  </div>
+  <button class="btn primary" type="submit">Track order</button>
+</form>
+{% if searched %}
+  <div style="margin-top:18px">
+  {% if rows %}
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th>Order</th><th>Placed</th><th>Status</th><th>Ship to</th><th>Method</th><th class="right">Total</th></tr></thead>
+      <tbody>{% for o in rows %}<tr><td class="mono">{{ o.order_number }}</td><td>{{ o.placed_at|day }}</td><td>{{ status(o.status) }}</td><td>{{ o.ship_city }}{% if o.ship_region %}, {{ o.ship_region }}{% endif %}</td><td>{{ o.shipping_method }}</td><td class="right">{{ o.grand_total|money }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+  {% else %}
+    {{ empty("We couldn't find that order", 'Check the order number and e-mail address and try again.') }}
+  {% endif %}
+  </div>
+{% endif %}
+</div>
+{% endblock %}

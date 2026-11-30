@@ -1,0 +1,19 @@
+{% extends "account/_layout.html" %}
+{% from "macros.html" import status, empty with context %}
+{% block title %}Support tickets — NexaMart{% endblock %}
+{% block account %}
+<div class="toolbar"><h1 style="margin:0">Support tickets</h1><a class="btn primary" href="{{ url_for('support.new_ticket') }}">New ticket</a></div>
+<form class="toolbar" method="get" action="{{ url_for('support.tickets') }}">
+  <span style="display:flex;gap:8px;flex:1"><input type="search" name="q" value="{{ q }}" placeholder="Search by subject or ticket number" aria-label="Search tickets">
+  <select name="status" style="width:auto" aria-label="Status"><option value="">Any status</option>{% for s in ['open', 'awaiting customer', 'resolved', 'closed'] %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ s|capitalize }}</option>{% endfor %}</select>
+  <button class="btn" type="submit">Filter</button></span>
+</form>
+{% if tickets %}
+<div class="table-wrap"><table class="data">
+  <thead><tr><th>Ticket</th><th>Subject</th><th>Order</th><th>Status</th><th>Updated</th></tr></thead>
+  <tbody>{% for t in tickets %}<tr><td><a class="mono" href="{{ url_for('support.ticket', number=t.ticket_number) }}">{{ t.ticket_number }}</a></td><td>{{ t.subject }}<div class="muted small">{{ t.category }}</div></td><td class="mono small">{{ t.order_reference or '—' }}</td><td>{{ status(t.status) }}</td><td class="small">{{ t.updated_at|dt }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}
+  {{ empty('No tickets', 'When you contact support, your conversations appear here.') }}
+{% endif %}
+{% endblock %}

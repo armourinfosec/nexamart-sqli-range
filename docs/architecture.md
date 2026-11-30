@@ -1,0 +1,212 @@
+# Architecture
+
+## Overview
+
+```text
+ Browser / proxy / sqlmap  (this machine only)
+     │ 127.0.0.1:8380                         │ 127.0.0.1:8390
+ ┌───▼────────────────────────────────────────▼───┐  network "edge" (IP masquerade disabled)
+ │ gateway — nginx 1.27                            │
+ └───┬────────────────────────────────────────┬───┘
+     │        network "labnet" (internal: true, 172.29.153.0/24)
+ ┌───▼───────────────┐   signed ticket    ┌───▼────────────────┐
+ │ storefront        │◄───────────────────│ academy            │
+ │ NexaMart shop     │                    │ training dashboard │
+ │ gunicorn 2×32     │                    │ gunicorn 1×16      │
+ └──┬──────┬─────────┘                    └──┬───────┬─────────┘
+    │      │ per-lab DB accounts             │admin  │ HTTP API
+ ┌──▼──┐ ┌─▼────────┐ ┌──────────────┐       │       ▼
+ │MySQL│ │PostgreSQL│ │SQL Server    │◄──────┘    ┌──────────┐
+ │ 8.4 │ │16        │ │2022 (profile)│            │ oast     │◄─ DNS / HTTP / PG callbacks
+ └─────┘ └──────────┘ └──────────────┘            │.53       │   from PostgreSQL
+   SQLite lab files: named volume "lab-files"      └──────────┘
+```
+
+| Service | Image | Role |
+|---|---|---|
+| `gateway` | `nginx:1.27-alpine` | The only container with published ports (`127.0.0.1:8380`, `127.0.0.1:8390`). It forwards requests to `storefront:8000` and `academy:8000`. |
+| `storefront` | built from `services/nexamart/Dockerfile` (`nexamart-sqli-range/app:1.0`, build context = repository root) | The NexaMart business application (Flask). |
+| `academy` | same image | The training dashboard, provisioner and out-of-band validator (Flask, one worker plus a background thread). |
+| `oast` | same image | `python -m nexamart.oast.server`: local DNS (53/udp+tcp), HTTP (80), PostgreSQL start-up logger (5432), API (8000). |
+| `mysql` | `mysql:8.4` | Primary engine: training state, live store, MySQL lab schemas. |
+| `postgres` | built from `services/postgres` | PostgreSQL 16 with `dblink` and, if available, `pgsql-http`. Its DNS points at `oast`. |
+| `mssql` | `mcr.microsoft.com/mssql/server:2022-latest` | Optional (`--profile mssql`). |
+| `tests` | same image | Optional (`--profile test`): runs `pytest`. |
+
+## Repository layout
+
+```text
+nexamart, main.py           launcher (up | stop | down | status | logs | test | reset) and Python entry point
+docker-compose.yml, .env.example
+labs/<lab-id>/lab-manifest.yaml   lab data, loaded at start-up by nexamart.labs.catalog
+services/nexamart/          Dockerfile, requirements.txt and the nexamart package (shop, academy, collaborator)
+services/gateway/           nginx.conf          services/mysql/   init/00-bootstrap.sh
+services/postgres/          Dockerfile, entrypoint-oast-dns.sh
+tests/                      end-to-end tests (run in the same image as the shop)
+```
+
+Inside the application image everything sits under `/srv`: the package in `/srv/nexamart`, the manifests in
+`/srv/labs`, the tests in `/srv/tests` and runtime data in the `/srv/var` volume.
+
+## Code layout
+
+| Package | Responsibility |
+|---|---|
+| `services/nexamart/nexamart/config.py` | Settings from environment variables, with defaults for preview mode. |
+| `services/nexamart/nexamart/db/engines.py` | `Database`: a connection factory for MySQL (PyMySQL), PostgreSQL (psycopg 3), SQLite and SQL Server (pymssql). It has secure helpers (`query`, `one`, `execute`, `insert`, `limit`) and the deliberately unsafe `raw()` used only by vulnerable modules. |
+| `services/nexamart/nexamart/db/schema.py` | One table definition rendered as DDL for each engine. `cd services/nexamart && python3 -m nexamart.db.schema` writes `db/schema/<engine>.sql` there. |
+| `services/nexamart/nexamart/db/seed.py`, `loader.py` | Deterministic synthetic data and the loader that creates the schema and inserts it. |
+| `labs/<lab-id>/lab-manifest.yaml` | The 23 labs' data: story, objective, route and parameter, completion condition and validator key, evidence, hints, walkthrough, accounts, source-to-sink notes, root cause, remediation, reset notes. |
+| `services/nexamart/nexamart/labs/catalog.py` | Loads and validates the manifests into `Lab` objects (`LABS`, `get()`), plus the category vocabulary. |
+| `services/nexamart/nexamart/labs/reset_cli.py` | `./nexamart reset [<lab-id>]`: the academy's Reset lab action from the command line. |
+| `services/nexamart/nexamart/labs/provisioner.py` | Engine controllers (`SQLiteControl`, `MySQLControl`, `PostgresControl`, `MSSQLControl`), templates, per-lab databases and accounts, secret rotation, the live store. |
+| `services/nexamart/nexamart/labs/runtime.py` | `LabRun` (the lab a request is bound to) and the validators. |
+| `services/nexamart/nexamart/labs/state.py` | Training state: settings, lab instances, events, progress. |
+| `services/nexamart/nexamart/labs/tickets.py` | HMAC-SHA256 launch tickets. |
+| `services/nexamart/nexamart/storefront/` | The shop: request context, views, templates, procedural product art. |
+| `services/nexamart/nexamart/storefront/repositories/` | **Secure** parameterised queries, used everywhere by default. |
+| `services/nexamart/nexamart/storefront/vulnerable/` | **Intentionally vulnerable** queries, registered with `@vulnerability(...)`. |
+| `services/nexamart/nexamart/academy/` | Dashboard, lab pages, collaborator viewer, environment page, background provisioning and out-of-band polling. |
+| `services/nexamart/nexamart/oast/server.py` | The collaborator (standard library only). |
+| `services/nexamart/nexamart/wsgi.py` | Gunicorn entry points `storefront_app()` and `academy_app()`. |
+| `main.py` | `up` + open the academy; `--preview` (no Docker), `--screenshot` and `--self-test`. |
+
+## How a request reaches a lab
+
+1. **Launch.** On a lab page, `POST /labs/<id>/launch` calls `Provisioner.ensure()` and issues a ticket:
+   `{lab, mode: vulnerable|secure, gen, exp}`, signed with a random secret kept in the training-state `settings`
+   table. The ticket is valid for 300 seconds. The browser is redirected to the shop's `/session/handoff?ticket=…`.
+2. **Hand-off.** The shop verifies the signature and expiry, clears the session and stores
+   `env = {lab, mode, gen}` in its signed Flask session cookie (`nexamart_session`).
+3. **Binding.** On every request, `bind_context()` loads the lab instance (cached for 2 seconds). If the instance is
+   missing, not ready, or its `generation` changed because of a reset, the session is cleared. Otherwise the
+   request gets a `ShopContext` with a `Database` connected as **that lab's own account**, plus a `LabRun`.
+   Without a lab, the context uses the live store (`LIVE_STORE_DSN`).
+4. **Dispatch.** Each feature asks `ctx.vuln("<feature>")`. It returns a vulnerable function only if the active lab
+   targets that feature, the mode is `vulnerable`, and the function's engine matches the lab database's engine.
+   Otherwise the secure repository function runs:
+
+   ```python
+   fn = ctx.vuln("catalog.category_filter")
+   rows = fn(ctx, category_slug, order_sql) if fn else repo.list_products(ctx.db, ...)
+   ```
+
+5. **Observation.** Vulnerable functions run their SQL through `Database.raw()`, which returns rows, error text and
+   measured time, and report the outcome to `runtime.observe()`. State-based validators run on sign-in
+   (`on_session`) and checkout (`on_order`).
+6. **Completion.** A validator that succeeds calls `StateStore.mark_solved()` for the current generation. The lab page
+   polls `/labs/<id>/status.json` every 3 seconds and refreshes.
+
+## Vulnerable and secure implementations
+
+Every vulnerable function is registered with full documentation:
+
+```python
+@vulnerability(
+    id="NXV-WHR-01", lab="WHR-01", feature="catalog.category_filter", engine="mysql", cwe=("CWE-89",),
+    route="GET /products", parameter="category",
+    context="string literal in WHERE c.slug = '…' AND p.is_released = 1",
+    secure="nexamart.storefront.repositories.catalog.list_products")
+```
+
+The registry (`nexamart.storefront.vulnerable.REGISTRY`) has exactly one entry per lab. The academy's **Environment**
+page lists it as a vulnerability register. Secure counterparts bind every value as a driver parameter and map
+identifiers (sort columns) through allow-lists.
+
+| Feature key | Vulnerable variant(s) | Secure counterpart |
+|---|---|---|
+| `catalog.category_filter` | WHR-01 | `repositories.catalog.list_products` |
+| `auth.login` | WHR-02, BLD-02 | `repositories.accounts.authenticate` |
+| `inventory.availability` | WHR-03 | `repositories.catalog.availability` |
+| `orders.guest_tracking` | WHR-04 | `repositories.orders.track` |
+| `checkout.coupon_lookup` | WHR-05 | `repositories.orders.coupon_lookup` |
+| `search.products` | UNI-01 | `repositories.catalog.search` |
+| `catalog.price_list` | UNI-02 (PostgreSQL), UNI-05 (MySQL), MSS-01 (SQL Server) | `repositories.catalog.price_list` |
+| `catalog.compare` | UNI-03 | `repositories.catalog.compare` |
+| `reviews.filter` | UNI-04 | `repositories.catalog.reviews` |
+| `product.detail` | ERR-01 | `repositories.catalog.product` |
+| `personalization.visitor` | BLD-01 | `repositories.engagement.visitor` |
+| `orders.history` | BLD-03 | `repositories.orders.history` |
+| `marketing.attribution` | TIM-01 (MySQL), MSS-02 (SQL Server) | `repositories.engagement.campaign` |
+| `alerts.back_in_stock` | TIM-02 | `repositories.engagement.alert_exists` |
+| `orders.export` | OOB-01, OOB-02 | `repositories.orders.export_rows` |
+| `account.change_password` | SEC-01 | `repositories.accounts.change_password` |
+| `account.saved_search_matches` | SEC-02 | `repositories.engagement.search_matches` |
+| `help.search` | SQL-01 | `repositories.catalog.help_search` |
+
+## Provisioning
+
+The academy owns the engines' admin credentials and builds everything:
+
+| Engine | Template | Lab instance | Lab account |
+|---|---|---|---|
+| MySQL | schema `nexamart_template`, built once per template version | schema `lab_<id>` (for example `lab_whr01`), copied table by table with `CREATE TABLE … LIKE` + `INSERT … SELECT` | `nx_<id>_<random6>`: `SELECT, INSERT, UPDATE, DELETE` on its own schema only, `MAX_USER_CONNECTIONS 24` |
+| PostgreSQL | database `nexamart_template` (`IS_TEMPLATE`), with `dblink` and `http` if available | `CREATE DATABASE lab_<id> TEMPLATE nexamart_template` | role with `LOGIN`, `CONNECTION LIMIT 24`, `statement_timeout` = cap + 3 s, `CONNECT` on its database only, DML on its tables |
+| SQLite | file `var/sqlite/template-<version>.db` | copied file `var/sqlite/lab_<id>.db` | n/a (file access) |
+| SQL Server | none | database built directly from schema and seed | login with `db_datareader` + `db_datawriter` in its database |
+
+After cloning, `apply_secrets()` writes the instance's random values into the lab database using parameterised
+statements. Those values are the administrator password, a pending reset token for the administrator, the internal
+coupon code, the target customer's e-mail and phone, and the integration API key. **Reset** repeats the whole process
+and increments the instance's `generation`.
+
+## The live store
+
+When no lab is bound, the shop uses `LIVE_STORE_DSN`: the `nexamart` MySQL schema under Docker (account
+`storefront_svc`), or `var/live-store.db` in preview mode. It is built from the same template and only ever runs the
+secure code path.
+
+## Validation
+
+| Validator | Used by | What it checks |
+|---|---|---|
+| `unreleased_rows` | WHR-01 | Rows returned by the listing include product ids with `is_released = 0` |
+| `admin_session` | WHR-02, UNI-04, BLD-01..03, TIM-02, SEC-01, SEC-02, MSS-01 | A session was created for user id 1 or the `admin` role |
+| `internal_store_rows` | WHR-03 | Rows include the name of a store with `is_public = 0` |
+| `multi_customer_rows` | WHR-04 | Returned order numbers belong to ≥ 5 distinct customers other than the learner |
+| `internal_coupon_order` | WHR-05 | An order was placed with a coupon whose `is_internal = 1` |
+| `null_row` | UNI-01 | A returned row consists only of NULLs |
+| `marker_row` | UNI-02 | A returned cell contains the instance's random marker |
+| `version_row` | UNI-03 | A returned cell contains `VERSION()`, and the version text was not in the request input |
+| `customer_record_rows` | UNI-05 | The target customer's current e-mail **and** phone were returned |
+| `error_discloses_db_user` | ERR-01 | A database error message contained the lab account name, and the request input did not |
+| `slow_statement` | TIM-01, MSS-02 | The injected statement ran for at least `LAB_TIME_THRESHOLD_SECONDS` |
+| `oast_lookup` | OOB-01 | The collaborator logged an interaction for the lab's collaborator id |
+| `oast_secret` | OOB-02 | A logged interaction for the lab contains the instance's reset token |
+| `kb_key_rows` | SQL-01 | A returned cell contains the Helpdesk Sync API key |
+
+Out-of-band validators run in the academy, which polls the collaborator API every 3 seconds and whenever a lab
+page or its status is requested.
+
+## Training state
+
+Under Docker the state lives in MySQL schema `nexamart_academy` (see [database-design.md](database-design.md#training-state)).
+The academy connects as `root`. The shop connects as `storefront_svc`, which has `SELECT, INSERT, UPDATE` on that
+schema so it can read instances and record events and completions. Lab accounts have no access to it. In preview
+mode the state is a SQLite file, `var/academy-state.db`.
+
+## Bounded execution
+
+`Database.raw()` is the only way vulnerable code executes SQL:
+
+* A timer cancels the statement after `LAB_MAX_QUERY_SECONDS`. On MySQL it sends `KILL QUERY <thread>` from a second
+  connection with the same lab account. On PostgreSQL it uses `connection.cancel()`, on SQLite `interrupt()`, and on
+  SQL Server the driver's query timeout.
+* A per-lab semaphore allows `LAB_MAX_CONCURRENT_QUERIES` injected statements at a time in each shop worker process.
+* Server-side backstops: MySQL `--max-execution-time=15000` (SELECT statements) and a per-role PostgreSQL
+  `statement_timeout`.
+
+## Out-of-band collaborator
+
+The PostgreSQL container's entrypoint (`services/postgres/entrypoint-oast-dns.sh`) rewrites its `/etc/resolv.conf` to
+use the collaborator at `172.29.153.53`. The collaborator does the following:
+
+* answers `A` queries for `*.oast.nexamart.internal` with its own address and logs them; every other name gets
+  `NXDOMAIN` and is never forwarded;
+* logs HTTP requests on port 80 (from `http_get`, when the extension is present);
+* logs PostgreSQL start-up packets on port 5432 (`user`, `database`) from `dblink_connect`, then rejects them;
+* keeps up to 5,000 interactions in memory and serves them on its API (`GET/DELETE /api/interactions?collab=`,
+  `GET /api/health`), which only the academy uses.
+
+Each lab instance has a collaborator id (10 random characters). The labels to the left of it are shown as the
+**extracted value** in the academy's collaborator viewer.

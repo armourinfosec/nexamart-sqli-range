@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ a.title }} — NexaMart Help{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('support.home') }}">Help Center</a> › {{ a.category }}</div>
+<div class="two">
+  <article class="card pad">
+    <h1>{{ a.title }}</h1>
+    <p class="muted small">Updated {{ a.updated_at|day }}</p>
+    {% for para in a.body.split('\n\n') %}<p>{{ para|replace('\n', ' ') }}</p>{% endfor %}
+    <p class="muted small">Was this article helpful? <a href="{{ url_for('support.new_ticket') }}">Contact support</a></p>
+  </article>
+  <aside class="card pad"><h3>Related articles</h3><div class="article-list">{% for r in related if r.slug != a.slug %}<a href="{{ url_for('support.article', slug=r.slug) }}">{{ r.title }}</a>{% endfor %}</div></aside>
+</div>
+{% endblock %}

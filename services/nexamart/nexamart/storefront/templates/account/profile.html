@@ -1,0 +1,22 @@
+{% extends "account/_layout.html" %}
+{% from "macros.html" import csrf with context %}
+{% block title %}Profile — NexaMart{% endblock %}
+{% block account %}
+<h1>Profile & address</h1>
+<form class="card pad" method="post" action="{{ url_for('account.profile') }}">{{ csrf() }}
+  <h3>Personal details</h3>
+  <div class="row2"><div class="field"><label>First name</label><input type="text" name="first_name" value="{{ current_user.first_name }}" required></div>
+    <div class="field"><label>Last name</label><input type="text" name="last_name" value="{{ current_user.last_name }}" required></div></div>
+  <div class="row2"><div class="field"><label>E-mail</label><input type="email" value="{{ current_user.email }}" disabled></div>
+    <div class="field"><label>Phone</label><input type="text" name="phone" value="{{ current_user.phone or '' }}"></div></div>
+  <label class="check" style="margin-bottom:18px"><input type="checkbox" name="opt_in"> Send me offers and new-arrival news</label>
+  <h3>Default delivery address</h3>
+  <div class="field"><label>Recipient</label><input type="text" name="recipient" value="{{ address.recipient or '' }}"></div>
+  <div class="field"><label>Address</label><input type="text" name="line1" value="{{ address.line1 or '' }}"></div>
+  <div class="field"><label>Apartment, suite</label><input type="text" name="line2" value="{{ address.line2 or '' }}"></div>
+  <div class="row3"><div class="field"><label>City</label><input type="text" name="city" value="{{ address.city or '' }}"></div>
+    <div class="field"><label>State</label><input type="text" name="region" value="{{ address.region or '' }}"></div>
+    <div class="field"><label>ZIP</label><input type="text" name="postal_code" value="{{ address.postal_code or '' }}"></div></div>
+  <button class="btn primary" type="submit">Save changes</button>
+</form>
+{% endblock %}

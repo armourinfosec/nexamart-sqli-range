@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}NexaMart — Electronics, Home & Lifestyle{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/shop.css') }}">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f3fb8'/%3E%3Cpath d='M9 23V9l14 14V9' stroke='white' stroke-width='3.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+{% block chrome %}
+<div class="utility">
+  <div class="container">
+    <span>Free standard shipping on orders over $50 · 30-day returns</span>
+    <span class="hide-sm"><a href="{{ url_for('shop.track') }}">Track order</a> · <a href="{{ url_for('support.home') }}">Help</a> · <a href="{{ url_for('shop.price_list') }}">Business</a></span>
+  </div>
+</div>
+<header class="header">
+  <div class="container bar">
+    <a class="logo" href="{{ url_for('shop.home') }}">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1f3fb8"/><path d="M9 23V9l14 14V9" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Nexa<b>Mart</b></span>
+    </a>
+    <form class="searchbox" action="{{ url_for('shop.search') }}" method="get" role="search">
+      <input type="search" name="q" placeholder="Search products, brands and more" value="{{ request.args.get('q', '') if request.endpoint == 'shop.search' else '' }}" aria-label="Search">
+      <button type="submit">Search</button>
+    </form>
+    <div class="header-actions">
+      {% if welcome_back %}<span class="welcome">Welcome back!</span>{% endif %}
+      {% if current_user %}
+        {% if current_user.role in ('admin', 'analyst', 'support') %}<a href="{{ url_for('admin.dashboard') }}">Back office</a>{% endif %}
+        <a href="{{ url_for('account.dashboard') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>{{ current_user.first_name }}</a>
+        <form method="post" action="{{ url_for('account.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit">Sign out</button></form>
+      {% else %}
+        <a href="{{ url_for('account.login') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Sign in</a>
+      {% endif %}
+      <a href="{{ url_for('shop.cart') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>Basket{% if cart_count %} <span class="badge-count">{{ cart_count }}</span>{% endif %}</a>
+    </div>
+  </div>
+  <nav class="catnav" aria-label="Categories">
+    <div class="container">
+      <a href="{{ url_for('shop.products') }}" class="{{ 'active' if request.endpoint == 'shop.products' and not request.args.get('category') }}">All products</a>
+      {% for c in nav_categories %}<a href="{{ url_for('shop.products', category=c.slug) }}" class="{{ 'active' if request.args.get('category') == c.slug }}">{{ c.name }}</a>{% endfor %}
+    </div>
+  </nav>
+</header>
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}<div class="container flashes">{% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}</div>{% endif %}
+{% endwith %}
+<main><div class="container">{% block content %}{% endblock %}</div></main>
+<footer>
+  <div class="container">
+    <div class="cols">
+      <div><a class="logo" href="{{ url_for('shop.home') }}" style="color:#fff"><span>Nexa<b>Mart</b></span></a>
+        <p>Everyday tech, home and lifestyle essentials — delivered fast, with 30-day returns and real people on our support team.</p></div>
+      <div><h4>Shop</h4>{% for c in nav_categories[:5] %}<a href="{{ url_for('shop.products', category=c.slug) }}">{{ c.name }}</a>{% endfor %}</div>
+      <div><h4>Help</h4><a href="{{ url_for('support.home') }}">Help Center</a><a href="{{ url_for('shop.track') }}">Track your order</a><a href="{{ url_for('support.tickets') }}">Support tickets</a><a href="{{ url_for('support.help_search', q='returns') }}">Returns</a></div>
+      <div><h4>Business</h4><a href="{{ url_for('shop.price_list') }}">Trade price list</a><a href="{{ url_for('account.register') }}">Open an account</a><a href="{{ url_for('support.help_search', q='invoic') }}">Invoicing</a></div>
+    </div>
+    <div class="legal"><span>© {{ year }} NexaMart Retail Group. All rights reserved.</span><span>Privacy · Terms · Accessibility</span></div>
+  </div>
+</footer>
+{% endblock %}
+<script src="{{ url_for('static', filename='js/shop.js') }}"></script>
+</body>
+</html>

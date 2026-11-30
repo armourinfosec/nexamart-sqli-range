@@ -1,0 +1,15 @@
+{% extends "account/_layout.html" %}
+{% from "macros.html" import csrf with context %}
+{% block title %}New support ticket — NexaMart{% endblock %}
+{% block account %}
+<h1>Open a support ticket</h1>
+<form class="card pad" method="post" action="{{ url_for('support.new_ticket') }}">{{ csrf() }}
+  <div class="row2">
+    <div class="field"><label>Topic</label><select name="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Related order (optional)</label><select name="order_reference"><option value="">None</option>{% for o in orders %}<option>{{ o.order_number }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="field"><label>Subject</label><input type="text" name="subject" maxlength="200" required></div>
+  <div class="field"><label>How can we help?</label><textarea name="body" rows="6" required></textarea></div>
+  <button class="btn primary" type="submit">Submit ticket</button>
+</form>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Reports — NexaMart Back office{% endblock %}
+{% block heading %}Sales reports{% endblock %}
+{% block admin %}
+<form class="card pad toolbar" method="get" action="{{ url_for('admin.reports') }}">
+  <span style="display:flex;gap:10px;align-items:end">
+    <span><label>From</label><input type="text" name="from" value="{{ date_from }}" style="width:150px"></span>
+    <span><label>To</label><input type="text" name="to" value="{{ date_to }}" style="width:150px"></span>
+    <button class="btn primary" type="submit">Run report</button></span>
+  <span class="muted small">Revenue in range: <b>{{ total|money }}</b></span>
+</form>
+<div class="two" style="margin-top:18px">
+  <section class="table-wrap"><table class="data">
+    <thead><tr><th>Category</th><th class="right">Orders</th><th class="right">Units</th><th class="right">Revenue</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td>{{ r.category }}</td><td class="right">{{ r.orders }}</td><td class="right">{{ r.units }}</td><td class="right">{{ r.revenue|money }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No sales in this date range.</td></tr>{% endfor %}</tbody>
+  </table></section>
+  <section class="card pad">
+    <h3>Monthly revenue (12 months)</h3>
+    {% set peak = (monthly.values()|max) or 1 %}
+    <div class="chart">{% for k, v in monthly.items() %}<div style="height:{{ (v / peak * 100)|round|int }}%" title="{{ k }}: {{ v|money }}"></div>{% endfor %}</div>
+    <div class="chart-labels">{% for k in monthly %}<span>{{ k[5:] }}</span>{% endfor %}</div>
+  </section>
+</div>
+{% endblock %}

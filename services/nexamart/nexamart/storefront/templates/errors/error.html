@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — NexaMart{% endblock %}
+{% block content %}
+<div class="error-page card pad">
+  <div class="code">{{ code }}</div>
+  <h1>{{ title }}</h1>
+  <p class="muted">{{ message }}</p>
+  {% if reference %}<p class="small muted">Reference: <span class="mono">{{ reference }}</span></p>{% endif %}
+  <p><a class="btn primary" href="{{ url_for('shop.home') }}">Go to homepage</a> <a class="btn" href="{{ url_for('support.home') }}">Visit Help Center</a></p>
+  {% if details %}
+  <details class="techdetails" open>
+    <summary>Technical details</summary>
+    <pre>{{ details.type }}: {{ details.message }}
+
+Request: GET {{ details.path }}</pre>
+  </details>
+  {% endif %}
+</div>
+{% endblock %}

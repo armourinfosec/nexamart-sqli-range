@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "macros.html" import product_card with context %}
+{% block content %}
+<section class="hero">
+  <div class="copy">
+    <span class="small" style="text-transform:uppercase;letter-spacing:.1em;opacity:.8">Winter Tech Event</span>
+    <h1>Upgrade your everyday — up to 30% off audio, smart home and more.</h1>
+    <p>Fresh arrivals from Aurevo, Halcyon and Vantor, with free delivery on orders over $50 and price-match on every order.</p>
+    <a class="btn accent" href="{{ url_for('shop.products', sort='featured') }}">Shop the event</a>
+    <a class="btn" style="margin-left:8px" href="{{ url_for('shop.products', category='audio') }}">Explore audio</a>
+  </div>
+  <div class="art">
+    {% for p in featured[:4] %}<img src="{{ product_img(p) }}" alt="{{ p.name }}">{% endfor %}
+  </div>
+</section>
+<div class="trust">
+  <div><b>Fast, free delivery</b>On orders over $50, or pick up in store.</div>
+  <div><b>30-day returns</b>Changed your mind? Send it back free.</div>
+  <div><b>Price match</b>Seen it cheaper? We'll match it.</div>
+  <div><b>Rewards</b>Earn 2 points for every dollar.</div>
+</div>
+<section class="section">
+  <div class="section-head"><h2>Shop by category</h2><a href="{{ url_for('shop.products') }}">View all →</a></div>
+  <div class="cats">
+    {% for c in categories %}
+    <a class="cat" href="{{ url_for('shop.products', category=c.slug) }}"><img src="/media/category/{{ c.slug }}.svg" alt=""><div>{{ c.name }}<small>{{ c.product_count }} products</small></div></a>
+    {% endfor %}
+  </div>
+</section>
+<section class="section">
+  <div class="section-head"><h2>Best sellers</h2><a href="{{ url_for('shop.products', sort='featured') }}">See more →</a></div>
+  <div class="grid">{% for p in featured %}{{ product_card(p) }}{% endfor %}</div>
+</section>
+{% if deals %}
+<section class="section">
+  <div class="section-head"><h2>Deals of the week</h2><a href="{{ url_for('shop.products', sort='price_asc') }}">All deals →</a></div>
+  <div class="grid">{% for p in deals %}{{ product_card(p) }}{% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}

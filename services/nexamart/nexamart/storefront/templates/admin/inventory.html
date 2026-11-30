@@ -1,0 +1,23 @@
+{% extends "admin/base_admin.html" %}
+{% from "macros.html" import pager_nav, csrf with context %}
+{% block title %}Inventory — NexaMart Back office{% endblock %}
+{% block heading %}Inventory{% endblock %}
+{% block admin %}
+<form class="toolbar" method="get" action="{{ url_for('admin.inventory') }}">
+  <span style="display:flex;gap:8px;align-items:center">
+    <select name="store" style="width:auto"><option value="">All locations</option>{% for s in stores %}<option value="{{ s.id }}" {{ 'selected' if s.id == store }}>{{ s.name }}{% if not s.is_public %} (internal){% endif %}</option>{% endfor %}</select>
+    <label class="check" style="margin:0"><input type="checkbox" name="low" value="1" {{ 'checked' if low }}> Low stock only</label>
+    <button class="btn" type="submit">Filter</button></span>
+  <span class="muted small">{{ pager.total }} stock lines</span>
+</form>
+<div class="table-wrap"><table class="data">
+  <thead><tr><th>SKU</th><th>Product</th><th>Location</th><th class="right">On hand</th><th class="right">Reserved</th><th class="right">Reorder at</th><th>Adjust</th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td class="mono">{{ r.sku }}</td><td>{{ r.product }}</td><td>{{ r.store }}</td>
+    <td class="right">{% if r.quantity <= r.reorder_point %}<span class="status cancelled">{{ r.quantity }}</span>{% else %}{{ r.quantity }}{% endif %}</td>
+    <td class="right">{{ r.reserved }}</td><td class="right">{{ r.reorder_point }}</td>
+    <td><form method="post" style="display:flex;gap:6px">{{ csrf() }}<input type="hidden" name="inventory_id" value="{{ r.id }}"><input type="number" name="quantity" value="{{ r.quantity }}" min="0" style="width:84px"><button class="btn sm" type="submit">Set</button></form></td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{{ pager_nav(pager, 'admin.inventory') }}
+{% endblock %}

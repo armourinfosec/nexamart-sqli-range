@@ -1,0 +1,82 @@
+# WHR-02 — Sign in as the administrator
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: WHR-02
+order: 2
+title: Sign in as the administrator
+category: where
+difficulty: Beginner
+engine: mysql
+optional: false
+cwe:
+- CWE-89
+- CWE-287
+summary: Bypass the password check on the sign-in form.
+scenario: The sign-in form checks the username and the salted password hash in a single SQL statement. The username
+  is concatenated into the query.
+objective: Sign in as <code>administrator</code> without knowing the password.
+application:
+  feature: auth.login
+  feature_name: Customer sign-in form
+  route: POST /account/login
+  parameter: username (form field)
+  query_context: String literal in WHERE, followed by the password check
+  verbose_errors: false
+completion:
+  validator: admin_session
+  condition: An authenticated session exists in this lab instance for the administrator account.
+  evidence: The shop's sign-in handler records which account a new session belongs to; a session for administrator
+    in this lab instance completes the lab.
+prerequisites:
+- None.
+learning_objectives:
+- Understand why credential checks must not be built from strings.
+- Comment out a password condition.
+accounts:
+- username: administrator
+  password: unknown — random per reset
+  role: Target account
+  you: false
+hints:
+- Think about what the WHERE clause of a login query looks like.
+- If you could end the query right after the username, the password would never be checked.
+- Remember MySQL's comment syntax needs a space after <code>--</code>.
+solution:
+  walkthrough:
+  - text: 'Go to <em>Sign in</em> and try <code>administrator</code> with any password: you get “Incorrect username
+      or password”.'
+  - text: 'The query is roughly:'
+    code: |-
+      SELECT id, username, ... FROM users
+      WHERE username = 'administrator' AND password_hash = SHA2(CONCAT(password_salt, '<password>'), 256)
+        AND status = 'active'
+  - text: 'Enter this as the username and anything as the password:'
+    code: administrator'-- -
+  - text: The password condition is now inside a comment. You are signed in as the administrator and the lab is
+      solved.
+source_to_sink:
+- 'Source: username (form field) — sent to POST /account/login.'
+- 'Feature: Customer sign-in form.'
+- While this lab runs in vulnerable mode the shop dispatches to login_single_statement(); otherwise the parameterised
+  authenticate() runs.
+- 'Sink: the value is concatenated into the SQL text (String literal in WHERE, followed by the password check) and
+  executed by Database.raw() on MySQL 8, as this lab''s own least-privilege account.'
+- 'Observed: An authenticated session exists in this lab instance for the administrator account.'
+root_cause: The application builds its SQL statement by inserting username directly into the query text, so quotes,
+  comments and keywords in the input change the statement's structure instead of being treated as data. Because
+  the password check lives in the same SQL statement, a comment after the username removes it.
+remediation: 'The secure version looks the account up by a bound username and verifies the salted hash in code.
+  Keep the SQL text fixed and pass every value as a driver parameter (%s placeholders), as authenticate() does.
+  Defence in depth: a least-privilege database account per application, statement timeouts and generic error pages.'
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the MySQL 8 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-WHR-02
+  vulnerable: nexamart.storefront.vulnerable.accounts.login_single_statement
+  secure: nexamart.storefront.repositories.accounts.authenticate
+regression_test: tests/test_labs.py::x_whr02

@@ -1,0 +1,84 @@
+# SEC-01 — A stored username changes someone else's password
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: SEC-01
+order: 19
+title: A stored username changes someone else's password
+category: second
+difficulty: Advanced
+engine: mysql
+optional: false
+cwe:
+- CWE-89
+summary: Register a crafted username and let the password-change feature run it.
+scenario: Registration stores your username safely with a parameterised INSERT. Much later, the change-password
+  feature reads your username back from the database and trusts it inside an UPDATE.
+objective: Change the administrator's password through your own account, then sign in as <code>administrator</code>.
+application:
+  feature: account.change_password
+  feature_name: Change-password page (username stored at registration)
+  route: POST /account/register → POST /account/password
+  parameter: username (stored at registration)
+  query_context: Stored value concatenated into an UPDATE … WHERE username = '…'
+  verbose_errors: false
+completion:
+  validator: admin_session
+  condition: An authenticated session exists in this lab instance for the administrator account.
+  evidence: The shop's sign-in handler records which account a new session belongs to; a session for administrator
+    in this lab instance completes the lab.
+prerequisites:
+- None.
+learning_objectives:
+- Understand that data from your own database is still untrusted.
+- Trigger a payload in a later step of a workflow.
+accounts:
+- username: any new account
+  password: your choice
+  role: register it yourself
+  you: true
+- username: administrator
+  password: unknown — random per reset
+  role: Target account
+  you: false
+hints:
+- Registration itself is not injectable — try it.
+- Which later feature uses your username in a query?
+- What would <code>WHERE username = '&lt;your username&gt;'</code> do if your username ended with a comment?
+- Usernames cannot contain spaces, so <code>-- </code> is out — but MySQL also accepts <code>#</code> as a comment.
+solution:
+  walkthrough:
+  - text: 'Register a new account with this username (any e-mail and password). Spaces are not allowed in usernames,
+      so use MySQL''s <code>#</code> comment:'
+    code: administrator'#
+  - text: 'Open <em>Account → Password</em> and change your password. The feature runs:'
+    code: UPDATE users SET password_hash = '…', password_salt = '…' WHERE username = 'administrator'#'
+  - text: The administrator's password is now the one you just chose. Sign out and sign in as <code>administrator</code>.
+      Solved.
+source_to_sink:
+- 'Source: username (stored at registration) — sent to POST /account/register → POST /account/password.'
+- The value is first stored safely with a parameterised INSERT; nothing happens yet.
+- Later, the change-password page (username stored at registration) reads it back from the database.
+- While this lab runs in vulnerable mode the shop dispatches to change_password(); otherwise the parameterised change_password()
+  runs.
+- 'Sink: the value is concatenated into the SQL text (Stored value concatenated into an UPDATE … WHERE username
+  = ''…'') and executed by Database.raw() on MySQL 8, as this lab''s own least-privilege account.'
+- 'Observed: An authenticated session exists in this lab instance for the administrator account.'
+root_cause: The application builds its SQL statement by inserting username directly into the query text, so quotes,
+  comments and keywords in the input change the statement's structure instead of being treated as data. The username
+  was stored safely at registration, then read back and trusted inside a later UPDATE.
+remediation: 'The secure version addresses the row by its numeric id, bound as a parameter: data read back from
+  your own database is still untrusted. Keep the SQL text fixed and pass every value as a driver parameter (%s placeholders),
+  as change_password() does. Defence in depth: a least-privilege database account per application, statement timeouts
+  and generic error pages.'
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the MySQL 8 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-SEC-01
+  vulnerable: nexamart.storefront.vulnerable.accounts.change_password
+  secure: nexamart.storefront.repositories.accounts.change_password
+regression_test: tests/test_labs.py::x_sec01

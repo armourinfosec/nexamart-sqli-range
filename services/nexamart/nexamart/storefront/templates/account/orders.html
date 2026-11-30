@@ -1,0 +1,38 @@
+{% extends "account/_layout.html" %}
+{% from "macros.html" import status, empty, csrf with context %}
+{% block title %}Your orders — NexaMart{% endblock %}
+{% block account %}
+<h1>Your orders</h1>
+<form class="toolbar" method="get" action="{{ url_for('account.orders') }}">
+  <select name="status" data-autosubmit aria-label="Status" style="width:auto">
+    <option value="">All statuses</option>
+    {% for s in ['processing', 'shipped', 'delivered', 'cancelled', 'refunded'] %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ s|capitalize }}</option>{% endfor %}
+  </select>
+  <span style="display:flex;gap:8px">
+    <select name="sort" data-autosubmit aria-label="Sort by" style="width:auto">
+      {% for key, label in [('placed_at', 'Date'), ('grand_total', 'Total'), ('status', 'Status')] %}<option value="{{ key }}" {{ 'selected' if key == sort }}>Sort by {{ label }}</option>{% endfor %}
+    </select>
+    <select name="dir" data-autosubmit aria-label="Direction" style="width:auto"><option value="desc" {{ 'selected' if direction == 'desc' }}>Descending</option><option value="asc" {{ 'selected' if direction == 'asc' }}>Ascending</option></select>
+  </span>
+</form>
+{% if orders %}
+<div class="table-wrap"><table class="data">
+  <thead><tr><th>Order</th><th>Placed</th><th>Items</th><th>Status</th><th class="right">Total</th></tr></thead>
+  <tbody>{% for o in orders %}<tr><td><a class="mono" href="{{ url_for('account.order_detail', order_number=o.order_number) }}">{{ o.order_number }}</a></td><td>{{ o.placed_at|day }}</td><td>{{ o['items'] }}</td><td>{{ status(o.status) }}</td><td class="right">{{ o.grand_total|money }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% else %}
+  {{ empty('No orders found', 'Orders you place will appear here.') }}
+{% endif %}
+<section class="card pad" id="export" style="margin-top:18px">
+  <h2>E-mail my order history</h2>
+  <p class="muted">We'll prepare a CSV of your orders since the date you choose and send it to {{ current_user.email }}.</p>
+  <form method="post" action="{{ url_for('account.export_orders') }}" style="display:flex;gap:8px;max-width:420px">{{ csrf() }}
+    <input type="text" name="from_date" placeholder="YYYY-MM-DD" value="2024-01-01" aria-label="Orders since">
+    <button class="btn primary" type="submit">Send export</button>
+  </form>
+  {% if exports %}
+  <table class="data" style="margin-top:14px"><thead><tr><th>Requested</th><th>Range</th><th>Status</th></tr></thead>
+    <tbody>{% for e in exports %}<tr><td>{{ e.created_at|dt }}</td><td class="small">{{ e.parameters }}</td><td>{% if e.status == 'delivered' %}{{ status('delivered') }}{% else %}<span class="spinner"></span> Preparing…{% endif %}</td></tr>{% endfor %}</tbody></table>
+  {% endif %}
+</section>
+{% endblock %}

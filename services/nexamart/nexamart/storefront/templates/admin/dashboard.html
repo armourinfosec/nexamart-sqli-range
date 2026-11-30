@@ -1,0 +1,30 @@
+{% extends "admin/base_admin.html" %}
+{% from "macros.html" import status with context %}
+{% block title %}Dashboard — NexaMart Back office{% endblock %}
+{% block heading %}Dashboard{% endblock %}
+{% block admin %}
+<div class="kpis">
+  <div class="kpi"><span class="muted small">Revenue (30 days)</span><b>{{ d.revenue|money }}</b></div>
+  <div class="kpi"><span class="muted small">Orders (30 days)</span><b>{{ d.orders }}</b></div>
+  <div class="kpi"><span class="muted small">Customers</span><b>{{ d.customers }}</b></div>
+  <div class="kpi"><span class="muted small">Low-stock lines</span><b>{{ d.low_stock }}</b></div>
+  <div class="kpi"><span class="muted small">Open tickets</span><b>{{ d.open_tickets }}</b></div>
+</div>
+<div class="two">
+  <section class="card pad">
+    <h3>Revenue, last 14 days</h3>
+    {% set peak = (d.daily.values()|max) or 1 %}
+    <div class="chart">{% for k, v in d.daily.items() %}<div style="height:{{ (v / peak * 100)|round|int }}%" title="{{ k }}: {{ v|money }}"></div>{% endfor %}</div>
+    <div class="chart-labels">{% for k in d.daily %}<span>{{ k[8:] }}</span>{% endfor %}</div>
+  </section>
+  <section class="card pad">
+    <h3>Top products (30 days)</h3>
+    <table class="data"><tbody>{% for t in d.top %}<tr><td>{{ t.product_name }}</td><td class="right">{{ t.units }} units</td><td class="right">{{ t.revenue|money }}</td></tr>{% endfor %}</tbody></table>
+  </section>
+</div>
+<section class="card pad" style="margin-top:18px">
+  <div class="panel-title"><h3>Latest orders</h3><a class="small" href="{{ url_for('admin.orders') }}">All orders →</a></div>
+  <table class="data"><thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>Placed</th><th class="right">Total</th></tr></thead>
+  <tbody>{% for o in d.recent %}<tr><td class="mono">{{ o.order_number }}</td><td>{{ o.contact_email }}</td><td>{{ status(o.status) }}</td><td>{{ o.placed_at|dt }}</td><td class="right">{{ o.grand_total|money }}</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endblock %}

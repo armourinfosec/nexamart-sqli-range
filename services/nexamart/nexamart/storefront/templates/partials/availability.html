@@ -1,0 +1,13 @@
+{% if rows %}
+<table class="data">
+  <thead><tr><th>Location</th><th>City</th><th class="right">In stock</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr><td>{{ r.store_name }}</td><td>{{ r.city }}</td>
+      <td class="right">{% if r.quantity is number and r.quantity > 0 %}<span class="status delivered">{{ r.quantity }} available</span>{% elif r.quantity is number %}<span class="status cancelled">Out of stock</span>{% else %}{{ r.quantity }}{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted small">No stores in this region carry this item right now. Try another region or choose delivery.</p>
+{% endif %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Reviews — {{ p.name }}{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('shop.home') }}">Home</a> › <a href="{{ url_for('shop.product', product_ref=p.id) }}">{{ p.name }}</a> › Reviews</div>
+<h1>Reviews for {{ p.name }}</h1>
+<div class="chips"><a class="chip {{ 'on' if not rating }}" href="{{ url_for('shop.reviews', product_id=p.id) }}">All</a>{% for s in [5,4,3,2,1] %}<a class="chip {{ 'on' if rating == s|string }}" href="{{ url_for('shop.reviews', product_id=p.id, rating=s) }}">{{ s }}★</a>{% endfor %}</div>
+<div class="card pad">{% include "partials/reviews.html" %}</div>
+{% endblock %}

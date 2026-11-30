@@ -1,0 +1,20 @@
+# Runtime data: training state, live store, per-lab SQLite databases
+var/
+
+# Preview-mode screenshots / self-test output
+shots/
+
+# Generated reference DDL (python -m nexamart.db.schema)
+db/schema/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Local environment files (never commit real values); an example file may be tracked
+.env
+.env.*
+!.env.example

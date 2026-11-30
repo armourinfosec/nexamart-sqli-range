@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "macros.html" import csrf with context %}
+{% block title %}Reset your password — NexaMart{% endblock %}
+{% block content %}
+<div class="auth"><div class="card">
+  <h1>Forgot your password?</h1>
+  <p class="muted">Enter your username or e-mail address and we'll send you a link to choose a new password.</p>
+  <form method="post" action="{{ url_for('account.forgot') }}">{{ csrf() }}
+    <div class="field"><label>Username or e-mail</label><input type="text" name="identifier" required></div>
+    <button class="btn primary block" type="submit">Send reset link</button>
+  </form>
+  <p class="small" style="margin-top:14px"><a href="{{ url_for('account.login') }}">Back to sign in</a></p>
+</div></div>
+{% endblock %}

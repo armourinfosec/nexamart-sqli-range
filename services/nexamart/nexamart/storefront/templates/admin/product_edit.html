@@ -1,0 +1,17 @@
+{% extends "admin/base_admin.html" %}
+{% from "macros.html" import csrf with context %}
+{% block title %}Edit {{ p.sku }} — NexaMart Back office{% endblock %}
+{% block heading %}Edit product{% endblock %}
+{% block admin %}
+<div class="two">
+  <form class="card pad" method="post" action="{{ url_for('admin.product_edit', pid=p.id) }}">{{ csrf() }}
+    <div class="field"><label>Name</label><input type="text" name="name" value="{{ p.name }}"></div>
+    <div class="row2"><div class="field"><label>Price</label><input type="text" name="price" value="{{ p.price }}"></div>
+      <div class="field"><label>Compare-at price</label><input type="text" name="compare_at_price" value="{{ p.compare_at_price or '' }}"></div></div>
+    <label class="check" style="margin-bottom:16px"><input type="checkbox" name="is_released" {{ 'checked' if p.is_released }}> Released (visible in the store)</label>
+    <button class="btn primary" type="submit">Save product</button>
+    <a class="btn" href="{{ url_for('admin.products') }}">Back</a>
+  </form>
+  <div class="card pad"><img src="{{ product_img(p) }}" alt="" style="border-radius:12px"><p class="muted small" style="margin-top:10px">SKU {{ p.sku }} · trade {{ p.trade_price|money }} · release {{ p.release_date|day }}</p></div>
+</div>
+{% endblock %}

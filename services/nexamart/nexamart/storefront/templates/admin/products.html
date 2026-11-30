@@ -1,0 +1,20 @@
+{% extends "admin/base_admin.html" %}
+{% from "macros.html" import pager_nav with context %}
+{% block title %}Products — NexaMart Back office{% endblock %}
+{% block heading %}Products{% endblock %}
+{% block admin %}
+<form class="toolbar" method="get" action="{{ url_for('admin.products') }}">
+  <span style="display:flex;gap:8px"><input type="search" name="q" value="{{ q }}" placeholder="Search name or SKU" style="width:280px"><button class="btn" type="submit">Search</button></span>
+  <span class="muted small">{{ pager.total }} products</span>
+</form>
+<div class="table-wrap"><table class="data">
+  <thead><tr><th></th><th>SKU</th><th>Product</th><th>Category</th><th class="right">Price</th><th class="right">Stock</th><th>Status</th><th></th></tr></thead>
+  <tbody>{% for p in rows %}<tr>
+    <td><img src="{{ product_img(p) }}" alt="" style="width:36px;height:36px;border-radius:6px"></td>
+    <td class="mono">{{ p.sku }}</td><td>{{ p.name }}<div class="muted small">{{ p.brand }}</div></td><td>{{ p.category }}</td>
+    <td class="right">{{ p.price|money }}</td><td class="right">{{ p.stock }}</td>
+    <td>{% if p.is_released %}<span class="status active">Live</span>{% else %}<span class="status processing">Embargoed</span>{% endif %}</td>
+    <td class="right"><a class="btn sm" href="{{ url_for('admin.product_edit', pid=p.id) }}">Edit</a></td></tr>{% endfor %}</tbody>
+</table></div>
+{{ pager_nav(pager, 'admin.products') }}
+{% endblock %}

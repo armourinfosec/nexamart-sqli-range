@@ -1,0 +1,11 @@
+{% extends "admin/base_admin.html" %}
+{% from "macros.html" import pager_nav with context %}
+{% block title %}Audit log — NexaMart Back office{% endblock %}
+{% block heading %}Audit log{% endblock %}
+{% block admin %}
+<div class="table-wrap"><table class="data">
+  <thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Entity</th><th>IP</th><th>Details</th></tr></thead>
+  <tbody>{% for a in rows %}<tr><td class="small nowrap">{{ a.created_at|dt }}</td><td class="mono small">{{ a.actor_name }}</td><td><span class="status">{{ a.action }}</span></td><td class="small">{{ a.entity }} #{{ a.entity_id }}</td><td class="mono small">{{ a.ip_address }}</td><td class="small">{{ a.details }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{{ pager_nav(pager, 'admin.audit') }}
+{% endblock %}

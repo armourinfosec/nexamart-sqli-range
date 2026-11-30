@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "macros.html" import empty with context %}
+{% block title %}Help: {{ q }} — NexaMart{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('support.home') }}">Help Center</a> › Search</div>
+<form class="toolbar" method="get" action="{{ url_for('support.help_search') }}">
+  <h1 style="margin:0">{% if q %}Help articles for “{{ q }}”{% else %}Search help{% endif %}</h1>
+  <span style="display:flex;gap:8px"><input type="search" name="q" value="{{ q }}" aria-label="Search help" style="width:280px"><button class="btn primary" type="submit">Search</button></span>
+</form>
+{% if results %}
+  <div class="card pad article-list">{% for a in results %}<a href="{{ url_for('support.article', slug=a.slug) if a.slug else '#' }}"><b>{{ a.title }}</b> <span class="muted small">· {{ a.category }}</span><div class="muted small">{{ a.summary }}</div></a>{% endfor %}</div>
+{% elif q %}
+  {{ empty('No articles found', 'Try different words, or open a support ticket and we will help.') }}
+{% endif %}
+{% endblock %}

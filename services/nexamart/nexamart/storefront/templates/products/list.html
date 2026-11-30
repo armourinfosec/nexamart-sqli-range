@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "macros.html" import product_card, pager_nav, empty with context %}
+{% block title %}{{ category.name if category else 'All products' }} — NexaMart{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('shop.home') }}">Home</a> › {% if category %}<a href="{{ url_for('shop.products') }}">Products</a> › {{ category.name }}{% else %}Products{% endif %}</div>
+<div class="listing">
+  <aside class="filters">
+    <form class="card" method="get" action="{{ url_for('shop.products') }}">
+      {% if category_slug %}<input type="hidden" name="category" value="{{ category_slug }}">{% endif %}
+      <input type="hidden" name="sort" value="{{ sort }}">
+      <h3>Category</h3>
+      <ul>
+        <li><a href="{{ url_for('shop.products') }}" class="{{ 'on' if not category_slug }}">All products</a></li>
+        {% for c in nav_categories %}<li><a href="{{ url_for('shop.products', category=c.slug) }}" class="{{ 'on' if c.slug == category_slug }}">{{ c.name }}</a> <span class="muted small">{{ c.product_count }}</span></li>{% endfor %}
+      </ul>
+      <h3>Brand</h3>
+      <ul>{% for b in brands %}<li><label class="check"><input type="checkbox" name="brand" value="{{ b }}" {{ 'checked' if b in selected_brands }}> {{ b }}</label></li>{% endfor %}</ul>
+      <h3>Price</h3>
+      <div class="row2" style="margin-bottom:14px"><input type="number" name="min_price" placeholder="Min" value="{{ min_price }}" min="0"><input type="number" name="max_price" placeholder="Max" value="{{ max_price }}" min="0"></div>
+      <h3>Rating</h3>
+      <select name="rating" style="margin-bottom:14px"><option value="">Any</option>{% for r in [4, 3] %}<option value="{{ r }}" {{ 'selected' if rating == r|string }}>{{ r }}★ & up</option>{% endfor %}</select>
+      <button class="btn primary block" type="submit">Apply filters</button>
+    </form>
+  </aside>
+  <section>
+    <h1>{{ category.name if category else 'All products' }}</h1>
+    {% if category %}<p class="muted">{{ category.description }}</p>{% endif %}
+    <div class="toolbar">
+      <span class="muted">{% if pager %}{% if pager.total %}Showing {{ pager.first }}–{{ pager.last }} of {{ pager.total }}{% else %}No results{% endif %}{% else %}{{ products|length }} products{% endif %}</span>
+      <span style="display:flex;gap:10px;align-items:center">
+        <a class="btn sm" data-compare hidden href="#">Compare</a>
+        <form method="get" action="{{ url_for('shop.products') }}">
+          {% for k, vs in request.args.lists() %}{% if k not in ('sort', 'page') %}{% for v in vs %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endif %}{% endfor %}
+          <select name="sort" data-autosubmit aria-label="Sort by">{% for key, s in sorts.items() %}<option value="{{ key }}" {{ 'selected' if key == sort }}>Sort: {{ s[0] }}</option>{% endfor %}</select>
+        </form>
+      </span>
+    </div>
+    {% if products %}
+      <div class="grid cols3">{% for p in products %}{{ product_card(p, compare=true) }}{% endfor %}</div>
+      {{ pager_nav(pager, 'shop.products') }}
+    {% else %}
+      {{ empty('No products match your filters', 'Try removing a filter or browsing another category.') }}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

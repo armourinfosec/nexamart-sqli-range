@@ -1,0 +1,27 @@
+{% extends "admin/base_admin.html" %}
+{% from "macros.html" import csrf with context %}
+{% block title %}Coupons — NexaMart Back office{% endblock %}
+{% block heading %}Discounts & coupons{% endblock %}
+{% block admin %}
+<div class="two">
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Code</th><th>Description</th><th>Discount</th><th>Used</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for c in rows %}<tr>
+      <td class="mono">{{ c.code }}{% if c.is_internal %} <span class="status">internal</span>{% endif %}</td><td class="small">{{ c.description }}</td>
+      <td>{% if c.discount_type == 'percent' %}{{ c.discount_value|float|round|int }}%{% else %}{{ c.discount_value|money }}{% endif %}<div class="muted small">min {{ c.min_order_total|money }}</div></td>
+      <td>{{ c.times_redeemed }}</td><td>{% if c.is_active %}<span class="status active">Active</span>{% else %}<span class="status inactive">Inactive</span>{% endif %}</td>
+      <td><form method="post">{{ csrf() }}<input type="hidden" name="action" value="toggle"><input type="hidden" name="coupon_id" value="{{ c.id }}"><button class="btn sm" type="submit">{{ 'Disable' if c.is_active else 'Enable' }}</button></form></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <form class="card pad" method="post">{{ csrf() }}
+    <h3>Create coupon</h3>
+    <div class="field"><label>Code</label><input type="text" name="code" required></div>
+    <div class="field"><label>Description</label><input type="text" name="description"></div>
+    <div class="row2"><div class="field"><label>Type</label><select name="kind"><option value="percent">Percent</option><option value="fixed">Fixed amount</option></select></div>
+      <div class="field"><label>Value</label><input type="text" name="value" value="10"></div></div>
+    <div class="field"><label>Minimum order</label><input type="text" name="minimum" value="0"></div>
+    <label class="check" style="margin-bottom:14px"><input type="checkbox" name="internal"> Internal (staff only, never shown publicly)</label>
+    <button class="btn primary" type="submit">Create coupon</button>
+  </form>
+</div>
+{% endblock %}

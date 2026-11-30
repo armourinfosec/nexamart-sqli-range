@@ -1,0 +1,185 @@
+{
+ "version": 1,
+ "values": [
+  {
+   "name": "shop address",
+   "group": "controls",
+   "value": "http://127.0.0.1:8380",
+   "source": "request section 10 (localhost only); docker-compose.yml; .env (BIND_ADDRESS, ports)"
+  },
+  {
+   "name": "training dashboard address",
+   "group": "controls",
+   "value": "http://127.0.0.1:8390",
+   "source": "request section 11; docker-compose.yml; .env (BIND_ADDRESS, ports)"
+  },
+  {
+   "name": "start command",
+   "group": "controls",
+   "value": "./nexamart up",
+   "source": "request section 14; repository layout standard (launcher)"
+  },
+  {
+   "name": "launch ticket validity",
+   "group": "controls",
+   "value": 300,
+   "unit": "s",
+   "source": "services/nexamart/nexamart/labs/tickets.py"
+  },
+  {
+   "name": "lab count",
+   "group": "labs",
+   "value": 23,
+   "source": "labs/*/lab-manifest.yaml"
+  },
+  {
+   "name": "optional SQL Server labs",
+   "group": "labs",
+   "value": 2,
+   "source": "labs/*/lab-manifest.yaml"
+  },
+  {
+   "name": "beginner labs",
+   "group": "labs",
+   "value": 7,
+   "source": "labs/*/lab-manifest.yaml"
+  },
+  {
+   "name": "intermediate labs",
+   "group": "labs",
+   "value": 9,
+   "source": "labs/*/lab-manifest.yaml"
+  },
+  {
+   "name": "advanced labs",
+   "group": "labs",
+   "value": 7,
+   "source": "labs/*/lab-manifest.yaml"
+  },
+  {
+   "name": "time-based success threshold",
+   "group": "limits",
+   "value": 5,
+   "unit": "s",
+   "estimated": true
+  },
+  {
+   "name": "injected statement hard cap",
+   "group": "limits",
+   "value": 12,
+   "unit": "s",
+   "source": "request section 4.5 (bounded delays); LAB_MAX_QUERY_SECONDS"
+  },
+  {
+   "name": "concurrent injected statements per lab",
+   "group": "limits",
+   "value": 4,
+   "source": "request section 4.5 (prevent resource exhaustion); LAB_MAX_CONCURRENT_QUERIES"
+  },
+  {
+   "name": "mysql max execution time",
+   "group": "limits",
+   "value": 15,
+   "unit": "s",
+   "source": "docker-compose.yml"
+  },
+  {
+   "name": "postgres statement timeout",
+   "group": "limits",
+   "value": 15,
+   "unit": "s",
+   "source": "services/nexamart/nexamart/labs/provisioner.py"
+  },
+  {
+   "name": "connections per lab account",
+   "group": "limits",
+   "value": 24,
+   "estimated": true
+  },
+  {
+   "name": "export job delay",
+   "group": "limits",
+   "value": 1.5,
+   "unit": "s",
+   "estimated": true
+  },
+  {
+   "name": "reset token length",
+   "group": "secrets",
+   "value": 20,
+   "unit": "chars",
+   "source": "services/nexamart/nexamart/labs/provisioner.py"
+  },
+  {
+   "name": "admin password length",
+   "group": "secrets",
+   "value": 24,
+   "unit": "chars",
+   "source": "services/nexamart/nexamart/labs/provisioner.py"
+  },
+  {
+   "name": "products",
+   "group": "data",
+   "value": 128,
+   "source": "services/nexamart/nexamart/db/seed.py"
+  },
+  {
+   "name": "unreleased products",
+   "group": "data",
+   "value": 8,
+   "source": "services/nexamart/nexamart/db/seed.py"
+  },
+  {
+   "name": "users",
+   "group": "data",
+   "value": 255,
+   "source": "services/nexamart/nexamart/db/seed.py"
+  },
+  {
+   "name": "orders",
+   "group": "data",
+   "value": 900,
+   "source": "services/nexamart/nexamart/db/seed.py"
+  },
+  {
+   "name": "stores",
+   "group": "data",
+   "value": 14,
+   "source": "services/nexamart/nexamart/db/seed.py"
+  },
+  {
+   "name": "free shipping threshold",
+   "group": "shop",
+   "value": 50,
+   "unit": "USD",
+   "estimated": true
+  },
+  {
+   "name": "standard shipping",
+   "group": "shop",
+   "value": 5.99,
+   "unit": "USD",
+   "estimated": true
+  },
+  {
+   "name": "express shipping",
+   "group": "shop",
+   "value": 14.99,
+   "unit": "USD",
+   "estimated": true
+  },
+  {
+   "name": "sales tax",
+   "group": "shop",
+   "value": 7.25,
+   "unit": "%",
+   "estimated": true
+  },
+  {
+   "name": "products per page",
+   "group": "shop",
+   "value": 24,
+   "estimated": true
+  }
+ ]
+}

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block chrome %}
+<div class="admin">
+  <aside>
+    <a class="logo" href="{{ url_for('admin.dashboard') }}"><span>Nexa<b>Mart</b></span> <span class="small" style="color:#94a3b8;font-weight:500">Back office</span></a>
+    {% set role = current_user.role %}
+    {% if role == 'admin' %}
+    <div class="grp">Overview</div>
+    <a href="{{ url_for('admin.dashboard') }}" class="{{ 'on' if section == 'dashboard' }}">Dashboard</a>
+    <div class="grp">Catalogue</div>
+    <a href="{{ url_for('admin.products') }}" class="{{ 'on' if section == 'products' }}">Products</a>
+    <a href="{{ url_for('admin.inventory') }}" class="{{ 'on' if section == 'inventory' }}">Inventory</a>
+    <a href="{{ url_for('admin.coupons') }}" class="{{ 'on' if section == 'coupons' }}">Coupons</a>
+    <div class="grp">Sales</div>
+    <a href="{{ url_for('admin.orders') }}" class="{{ 'on' if section == 'orders' }}">Orders</a>
+    <a href="{{ url_for('admin.customers') }}" class="{{ 'on' if section == 'customers' }}">Customers</a>
+    {% endif %}
+    {% if role in ('admin', 'support') %}<a href="{{ url_for('admin.tickets') }}" class="{{ 'on' if section == 'tickets' }}">Support queue</a>{% endif %}
+    {% if role in ('admin', 'analyst') %}<div class="grp">Insights</div><a href="{{ url_for('admin.reports') }}" class="{{ 'on' if section == 'reports' }}">Reports</a>{% endif %}
+    {% if role == 'admin' %}<a href="{{ url_for('admin.audit') }}" class="{{ 'on' if section == 'audit' }}">Audit log</a>{% endif %}
+    <div class="grp">Store</div>
+    <a href="{{ url_for('shop.home') }}">View storefront ↗</a>
+  </aside>
+  <div>
+    <div class="topbar">
+      <b>{% block heading %}{% endblock %}</b>
+      <span style="display:flex;gap:14px;align-items:center" class="small"><span>{{ current_user.username }} · <span class="status">{{ current_user.role }}</span></span>
+        <form method="post" action="{{ url_for('account.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn sm" type="submit">Sign out</button></form></span>
+    </div>
+    {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div style="padding:16px 24px 0">{% for cat, msg in messages %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}</div>{% endif %}{% endwith %}
+    <div class="content">{% block admin %}{% endblock %}</div>
+  </div>
+</div>
+{% endblock %}

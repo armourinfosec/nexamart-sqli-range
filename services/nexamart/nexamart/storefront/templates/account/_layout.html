@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="account">
+  <nav class="side-nav card pad" aria-label="Account">
+    <div style="padding:4px 12px 12px"><b>{{ current_user.first_name }} {{ current_user.last_name }}</b><div class="muted small">{{ current_user.loyalty_tier }} member</div></div>
+    {% set ep = request.endpoint %}
+    <a href="{{ url_for('account.dashboard') }}" class="{{ 'on' if ep == 'account.dashboard' }}">Overview</a>
+    <a href="{{ url_for('account.orders') }}" class="{{ 'on' if ep in ('account.orders', 'account.order_detail') }}">Orders</a>
+    <a href="{{ url_for('account.profile') }}" class="{{ 'on' if ep == 'account.profile' }}">Profile & address</a>
+    <a href="{{ url_for('account.password') }}" class="{{ 'on' if ep == 'account.password' }}">Password</a>
+    <a href="{{ url_for('support.tickets') }}">Support tickets</a>
+  </nav>
+  <section>{% block account %}{% endblock %}</section>
+</div>
+{% endblock %}

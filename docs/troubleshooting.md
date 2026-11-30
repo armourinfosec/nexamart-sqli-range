@@ -1,0 +1,145 @@
+# Troubleshooting
+
+## Start-up
+
+### `Bind for 127.0.0.1:8380 failed: port is already allocated`
+
+Another program uses the port. Choose different ports in `.env`, then start again:
+
+```bash
+# .env
+NEXAMART_SHOP_PORT=18380
+NEXAMART_ACADEMY_PORT=18390
+```
+
+```bash
+./nexamart up
+```
+
+### `Pool overlaps with other one on this address space`
+
+The internal network uses `172.29.153.0/24` and the collaborator is pinned to `172.29.153.53`. If that range is
+already used on your machine, change the subnet under `networks.labnet.ipam`, the `oast` `ipv4_address`, `OAST_IP`
+and the `postgres` service's `OAST_DNS_IP` in `docker-compose.yml`. All four must agree.
+
+### The academy shows "Preparing…" for a long time
+
+On first start the academy builds a template database for each engine and then provisions every lab. Follow its
+progress:
+
+```bash
+./nexamart logs academy
+```
+
+If MySQL or PostgreSQL started slowly, the affected labs are marked offline. Open the lab page or press **Launch lab**
+and the academy re-checks the engine and provisions on demand.
+
+### A lab shows "Engine offline"
+
+| Engine | Check |
+|---|---|
+| MySQL / PostgreSQL | `./nexamart status`: the container must be `healthy`. Look at `./nexamart logs mysql` or `./nexamart logs postgres`. |
+| SQL Server | Set `COMPOSE_PROFILES=mssql` in `.env`, run `./nexamart up` and wait 20–40 s. The image is x86-64 only and needs about 2 GB of RAM. |
+| SQLite | Always available. If it shows an error, check the `lab-files` volume permissions in `./nexamart logs academy`. |
+
+### A lab shows "error" in its status
+
+The status detail on the lab page holds the database message. Press **Reset lab** to rebuild it. If the template
+itself is damaged, remove the volumes and start again (this deletes all progress):
+
+```bash
+./nexamart down
+./nexamart up
+```
+
+## Labs
+
+### I launched a lab but the shop behaves like the normal store
+
+* The shop binds the lab through its `nexamart_session` cookie. Opening the shop in a different browser profile, or
+  in a tool that does not send that cookie, gives you the live store. Copy the cookie into Burp, sqlmap
+  (`--cookie`) or curl (`-b`).
+* Launch tickets expire after 300 seconds. Launch again from the academy.
+* Resetting a lab signs out every shop session bound to the old instance. Launch again.
+
+### My payload works but the lab does not complete
+
+Validators check behaviour, not the payload:
+
+* **Result-based labs** (WHR-01, WHR-03, WHR-04, UNI-01/02/03/05, SQL-01) count only rows the vulnerable query
+  actually returned. UNI-03 and ERR-01 ignore values that also appear in your own request, so type `@@version` or
+  `CURRENT_USER()`, not the literal text.
+* **Account takeover labs** complete when you **sign in** as `administrator`. Finding the reset token is not enough.
+  Use it at `/account/reset-password?token=…`, set a password, then sign in.
+* **WHR-05** completes when the order is **placed** with the internal coupon, not when the coupon is applied.
+* **Secure mode never completes a lab.** The status box only changes for sessions launched with **Launch lab**.
+
+### Time-based labs do not register
+
+* The default threshold is 5 s (`LAB_TIME_THRESHOLD_SECONDS`) and statements are cancelled at 12 s
+  (`LAB_MAX_QUERY_SECONDS`).
+* In MySQL, `x' AND SLEEP(6)-- -` never sleeps because no row matches `code = 'x'`. Use a form that runs once:
+  `x' UNION SELECT SLEEP(6)-- -`.
+* Many parallel attempts can wait on the per-lab concurrency limit (`LAB_MAX_CONCURRENT_QUERIES`). Reduce the
+  number of threads in your tool.
+
+### Out-of-band labs show no interactions
+
+1. Check that the collaborator is listening on the academy's **Collaborator** page or **Environment** page.
+2. Check that the database's DNS was redirected:
+
+   ```bash
+   docker compose logs postgres | grep -i collaborator
+   ```
+
+   If you see the warning that DNS could not be pointed at the collaborator, recreate the container:
+   `docker compose up -d --force-recreate postgres`.
+3. Use the exact collaborator domain shown on the lab page. It changes on every reset.
+4. `dblink_connect` needs `password=` in the connection string when called by a non-superuser.
+5. The export job runs about 1.5 seconds after you submit the form, in the background.
+
+### `function http_get(unknown) does not exist`
+
+The optional `pgsql-http` extension was not installed: the PGDG mirror was unreachable when the PostgreSQL image was
+built. The academy's **Environment** page lists available extensions. Use the DNS (`dblink`) technique, or rebuild
+when the mirror is reachable:
+
+```bash
+docker compose build --no-cache postgres
+docker compose up -d postgres
+```
+
+After a rebuild that adds the extension, reset the PostgreSQL labs so they are cloned from a template that includes
+it. Existing templates are reused until their version changes, so you may need `./nexamart down` once.
+
+## Tests
+
+### `./nexamart test` skips engine tests
+
+The tests skip an engine they cannot reach. Make sure `mysql` and `postgres` are healthy (the `tests` service waits
+for them). SQL Server tests run only when the `mssql` profile is up as well (`COMPOSE_PROFILES=mssql` in `.env`, then
+`./nexamart up` and `./nexamart test`).
+
+### Local `python3 -m pytest` skips most tests
+
+Expected. Without Docker only the SQLite engine is available locally.
+
+## Preview mode (`python3 main.py --preview`)
+
+| Symptom | Fix |
+|---|---|
+| `ModuleNotFoundError: flask` or `yaml` | `python3 -m pip install flask pyyaml` (or `pip install -r services/nexamart/requirements.txt`). |
+| Address already in use | Stop the other process on 8380/8390. Preview mode uses fixed ports. |
+| Only SQL-01 can be launched | Expected. The other engines exist only in the Docker environment. |
+| Stale data | Stop the process and delete `app/var/`. |
+| `--screenshot` fails | Needs Chromium or Google Chrome on `PATH` (or Playwright with Chromium). |
+
+## Clean up
+
+```bash
+./nexamart down
+```
+
+This removes containers, the `mysql-data`, `pg-data` and `lab-files` volumes, both networks and the images built
+for this project. The pulled base images (`mysql:8.4`, `postgres:16-bookworm`, `python:3.12-slim`,
+`nginx:1.27-alpine`, SQL Server) are kept. Remove them with `docker image rm` if you no longer need them.

@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# NexaMart SQLi Range — helper commands.
+#
+#   ./nexamart up                 build images and start the range (127.0.0.1 only), then print the URLs
+#   ./nexamart stop               stop the containers but keep them and their data
+#   ./nexamart down               stop and REMOVE containers, networks, volumes and the lab's own images
+#   ./nexamart status             show container status and URLs
+#   ./nexamart logs [service]     follow logs (storefront, academy, mysql, postgres, oast, gateway, mssql)
+#   ./nexamart test [pytest args] run the full test suite against the real database engines
+#   ./nexamart reset [<lab-id>]   rebuild one lab (for example WHR-01) or every lab; academy progress is kept
+#
+# SQL Server labs: set COMPOSE_PROFILES=mssql in .env before `./nexamart up`.
+#
+# INTENTIONALLY VULNERABLE TRAINING ENVIRONMENT. Keep it bound to 127.0.0.1.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+PROJECT=nexamart-sqli-range
+compose() { docker compose "$@"; }
+random_hex() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+
+set_key() {  # set_key KEY VALUE  — portable in-place edit of .env
+  awk -v k="$1" -v v="$2" 'BEGIN { FS = OFS = "=" } $1 == k { $0 = k "=" v } { print }' .env > .env.tmp
+  cat .env.tmp > .env && rm -f .env.tmp   # rewrite in place: keeps the file's permissions
+}
+
+ensure_env() {
+  if [ ! -f .env ]; then
+    cp .env.example .env
+    # Databases keep the password they were created with. Reuse the previous built-in local values when this
+    # computer already has the range's databases, so existing labs and progress keep working.
+    if docker volume inspect "${PROJECT}_mysql-data" >/dev/null 2>&1; then
+      set_key MYSQL_ROOT_PASSWORD nexamart-local-root-pw
+      set_key STOREFRONT_DB_PASSWORD nexamart-local-shop-pw
+    else
+      set_key MYSQL_ROOT_PASSWORD "$(random_hex)"
+      set_key STOREFRONT_DB_PASSWORD "$(random_hex)"
+    fi
+    if docker volume inspect "${PROJECT}_pg-data" >/dev/null 2>&1; then
+      set_key POSTGRES_PASSWORD nexamart-local-pg-pw
+    else
+      set_key POSTGRES_PASSWORD "$(random_hex)"
+    fi
+    if [ -n "$(docker ps -aq --filter "name=^${PROJECT}-mssql-" 2>/dev/null)" ]; then
+      set_key MSSQL_SA_PASSWORD Nexamart-local-SA-pw1
+    else
+      set_key MSSQL_SA_PASSWORD "Nx-$(random_hex)-Sa1"
+    fi
+    chmod 600 .env
+    echo "Created .env from .env.example."
+  fi
+  set -a
+  # shellcheck disable=SC1091
+  . ./.env
+  set +a
+  case "${BIND_ADDRESS:-127.0.0.1}" in
+    127.0.0.1|localhost) ;;
+    *) echo "WARNING: BIND_ADDRESS=${BIND_ADDRESS} exposes an intentionally vulnerable application beyond this computer." >&2 ;;
+  esac
+}
+
+load_env() {  # read settings without creating .env
+  if [ -f .env ]; then set -a; . ./.env; set +a; fi
+}
+
+check_docker() {
+  if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+    echo "Docker with the Compose plugin is required: https://docs.docker.com/engine/install/" >&2
+    exit 2
+  fi
+}
+
+shop_url() { echo "http://127.0.0.1:${NEXAMART_SHOP_PORT:-8380}"; }
+academy_url() { echo "http://127.0.0.1:${NEXAMART_ACADEMY_PORT:-8390}"; }
+
+wait_ready() {
+  printf 'Waiting for the shop and the academy'
+  for _ in $(seq 1 120); do
+    if curl -fsS -m 4 -o /dev/null "$(shop_url)/healthz" 2>/dev/null && curl -fsS -m 4 -o /dev/null "$(academy_url)/healthz" 2>/dev/null; then
+      echo " ready."
+      return 0
+    fi
+    printf '.'
+    sleep 2
+  done
+  echo
+  echo "The range did not become ready. Check: ./nexamart logs" >&2
+  return 1
+}
+
+print_urls() {
+  echo
+  echo "  NexaMart shop (business application):  $(shop_url)"
+  echo "  SQLi Range academy (training):          $(academy_url)"
+  echo "  Learner account: casey.morgan / NexaShop!24 (each lab page lists its accounts)"
+  echo "  Lab databases are prepared in the background; lab cards show Ready when done."
+  echo "  Stop and remove everything:             ./nexamart down"
+  echo
+}
+
+cmd="${1:-help}"
+shift || true
+case "$cmd" in
+  up)
+    check_docker
+    ensure_env
+    compose up -d --build
+    wait_ready
+    print_urls
+    ;;
+  stop)
+    compose --profile mssql --profile test stop
+    ;;
+  down)
+    compose --profile mssql --profile test down --volumes --remove-orphans
+    docker image rm "${PROJECT}/app:1.0" "${PROJECT}/postgres:16" >/dev/null 2>&1 || true
+    echo "Range removed (containers, networks, volumes and the lab's images). .env is kept."
+    ;;
+  status)
+    load_env
+    compose ps
+    print_urls
+    ;;
+  logs)
+    compose logs -f "$@"
+    ;;
+  test)
+    # Tests use their own training-state file and prefixed lab databases, so a running range and its
+    # progress are untouched. Engines that are not running (for example SQL Server) are skipped.
+    check_docker
+    ensure_env
+    compose --profile test build tests
+    compose --profile test run --rm tests python -m pytest -q -p no:cacheprovider tests "$@"
+    ;;
+  reset)
+    load_env
+    target="${1:-all}"
+    if [ -z "$(compose ps -q academy 2>/dev/null)" ]; then
+      echo "The academy is not running. Start the range first: ./nexamart up" >&2
+      exit 1
+    fi
+    compose exec -T academy python -m nexamart.labs.reset_cli "$target"
+    ;;
+  help|-h|--help)
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+  *)
+    echo "Unknown command: $cmd" >&2
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    exit 2
+    ;;
+esac

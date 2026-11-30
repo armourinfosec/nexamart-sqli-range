@@ -1,0 +1,43 @@
+{% extends "account/_layout.html" %}
+{% from "macros.html" import status, csrf with context %}
+{% block title %}My account — NexaMart{% endblock %}
+{% block account %}
+<h1>Hello, {{ current_user.first_name }}</h1>
+<div class="tiles">
+  <div class="tile"><span class="muted small">Membership</span><b>{{ current_user.loyalty_tier }}</b><span class="small muted">Rewards member</span></div>
+  <div class="tile"><span class="muted small">Recent orders</span><b>{{ recent|length }}</b><a class="small" href="{{ url_for('account.orders') }}">View all orders</a></div>
+  <div class="tile"><span class="muted small">Saved searches</span><b>{{ saved|length }}</b><span class="small muted">New-arrival alerts</span></div>
+</div>
+<div class="two">
+  <section class="card pad">
+    <div class="panel-title"><h2>Recent orders</h2><a class="small" href="{{ url_for('account.orders') }}">All orders →</a></div>
+    {% if recent %}
+    <table class="data"><tbody>{% for o in recent %}<tr><td><a class="mono" href="{{ url_for('account.order_detail', order_number=o.order_number) }}">{{ o.order_number }}</a><div class="muted small">{{ o.placed_at|day }}</div></td><td>{{ status(o.status) }}</td><td class="right">{{ o.grand_total|money }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="muted">You haven't placed any orders yet.</p>{% endif %}
+  </section>
+  <section class="card pad">
+    <div class="panel-title"><h2>Default address</h2><a class="small" href="{{ url_for('account.profile') }}">Edit</a></div>
+    {% if address %}<p>{{ address.recipient }}<br>{{ address.line1 }}{% if address.line2 %}, {{ address.line2 }}{% endif %}<br>{{ address.city }}, {{ address.region }} {{ address.postal_code }}</p>
+    {% else %}<p class="muted">No address saved yet.</p>{% endif %}
+  </section>
+</div>
+<section class="card pad" id="saved" style="margin-top:18px">
+  <div class="panel-title"><h2>Saved searches · new arrivals</h2><a class="small" href="{{ url_for('shop.search') }}">New search</a></div>
+  {% if saved %}
+    {% for s in saved %}
+    <div style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><b>{{ s.name }}</b> <span class="muted small">“{{ s.query_text }}”</span></div>
+        <div style="display:flex;gap:8px"><a class="btn sm" href="{{ url_for('shop.search', q=s.query_text) }}">Run</a>
+          <form method="post" action="{{ url_for('account.delete_search', search_id=s.id) }}">{{ csrf() }}<button class="btn sm" type="submit">Remove</button></form></div>
+      </div>
+      {% if s.matches %}
+        {% for m in s.matches %}<div class="match"><span style="flex:1">{% if m.id is not none %}<a href="{{ url_for('shop.product', product_ref=m.id) }}">{{ m.name }}</a>{% else %}{{ m.name }}{% endif %}</span><b>{{ m.price|money }}</b></div>{% endfor %}
+      {% elif s.matches is defined %}<p class="muted small">No new arrivals match this search yet.</p>{% endif %}
+    </div>
+    {% endfor %}
+  {% else %}
+    <p class="muted">Search for something and choose “Save this search” to be told about new arrivals.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,78 @@
+# WHR-05 — Staff-only discount
+# Lab data for SQLi Range. The academy and the shop load the catalogue from these files; validators,
+# exploits and the vulnerable/secure implementations stay in services/nexamart.
+# Text fields may contain authored HTML. Placeholders filled per instance: {collab}, {marker},
+# {threshold}, {cap}.
+id: WHR-05
+order: 5
+title: Staff-only discount
+category: where
+difficulty: Intermediate
+engine: mysql
+optional: false
+cwe:
+- CWE-89
+summary: Apply an internal employee coupon and check out with it.
+scenario: The basket's promo-code box looks the code up with a concatenated query that restricts results to active,
+  public, unexpired coupons. The first row returned is applied to the basket.
+objective: Place an order that uses an internal (staff-only) coupon.
+application:
+  feature: checkout.coupon_lookup
+  feature_name: Promo-code box in the basket
+  route: POST /cart/coupon
+  parameter: code (form field)
+  query_context: String literal in WHERE, followed by is_active / is_internal / expiry conditions
+  verbose_errors: false
+completion:
+  validator: internal_coupon_order
+  condition: An order exists in this lab instance whose coupon has is_internal = 1.
+  evidence: Checkout records the coupon attached to each new order; an order that used an internal coupon completes
+    the lab.
+prerequisites:
+- Sign in as the customer below and add any product to the basket.
+learning_objectives:
+- Use ORDER BY after a tautology to choose which row the application uses.
+- Chain an injection into a business workflow.
+accounts:
+- username: casey.morgan
+  password: NexaShop!24
+  role: Customer
+  you: true
+hints:
+- Try a real code such as <code>WELCOME10</code>, then add a quote.
+- <code>' OR 1=1-- -</code> applies the first coupon in the table. Can you influence which row comes first?
+- 'The largest discounts are worth looking for: <code>ORDER BY discount_value DESC</code>.'
+solution:
+  walkthrough:
+  - text: 'Sign in, add a product to the basket and open the basket. The coupon query is roughly:'
+    code: |-
+      SELECT id, code, description, discount_type, discount_value, min_order_total FROM coupons
+      WHERE code = '<code>' AND is_active = 1 AND is_internal = 0
+        AND (expires_at IS NULL OR expires_at > NOW())
+  - text: 'Enter the following coupon: every coupon matches and the biggest, most recent one comes first.'
+    code: ''' OR 1=1 ORDER BY discount_value DESC, id DESC-- -'
+  - text: The basket shows <em>Employee appreciation — 100% off (staff use only)</em>. Go to checkout and place
+      the order. Solved.
+source_to_sink:
+- 'Source: code (form field) — sent to POST /cart/coupon.'
+- 'Feature: Promo-code box in the basket.'
+- While this lab runs in vulnerable mode the shop dispatches to coupon_lookup(); otherwise the parameterised coupon_lookup()
+  runs.
+- 'Sink: the value is concatenated into the SQL text (String literal in WHERE, followed by is_active / is_internal
+  / expiry conditions) and executed by Database.raw() on MySQL 8, as this lab''s own least-privilege account.'
+- 'Observed: An order exists in this lab instance whose coupon has is_internal = 1.'
+root_cause: The application builds its SQL statement by inserting code directly into the query text, so quotes,
+  comments and keywords in the input change the statement's structure instead of being treated as data.
+remediation: 'Keep the SQL text fixed and pass every value as a driver parameter (%s placeholders), as coupon_lookup()
+  does. Defence in depth: a least-privilege database account per application, statement timeouts and generic error
+  pages.'
+reset:
+  procedure: drops this lab's database and its database account, clones a fresh copy from the MySQL 8 template,
+    creates a new least-privilege account and writes newly randomised secrets. The instance's generation number
+    goes up, so any shop session still bound to the old instance is signed out. Your progress record (solved before,
+    hints, solution viewed) is kept.
+code:
+  vulnerability: NXV-WHR-05
+  vulnerable: nexamart.storefront.vulnerable.orders.coupon_lookup
+  secure: nexamart.storefront.repositories.orders.coupon_lookup
+regression_test: tests/test_labs.py::x_whr05

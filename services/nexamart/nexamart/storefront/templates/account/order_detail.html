@@ -1,0 +1,21 @@
+{% extends "account/_layout.html" %}
+{% from "macros.html" import status with context %}
+{% block title %}Order {{ order.order_number }} — NexaMart{% endblock %}
+{% block account %}
+<div class="crumbs"><a href="{{ url_for('account.orders') }}">Orders</a> › {{ order.order_number }}</div>
+<div class="toolbar"><h1 style="margin:0">Order {{ order.order_number }}</h1>{{ status(order.status) }}</div>
+<div class="two">
+  <div class="card pad">
+    {% for i in items %}<div class="match"><img src="{{ product_img(i) }}" alt=""><span style="flex:1">{{ i.quantity }} × {{ i.product_name }}<div class="muted small">SKU {{ i.sku }}</div></span><b>{{ i.line_total|money }}</b></div>{% endfor %}
+  </div>
+  <div class="card pad summary">
+    <h3>Summary</h3>
+    <dl><dt>Placed</dt><dd>{{ order.placed_at|dt }}</dd><dt>Subtotal</dt><dd>{{ order.subtotal|money }}</dd>
+      <dt>Discount</dt><dd>−{{ order.discount_total|money }}</dd><dt>Shipping</dt><dd>{{ order.shipping_total|money }}</dd>
+      <dt>Tax</dt><dd>{{ order.tax_total|money }}</dd><dt class="total">Total</dt><dd class="total">{{ order.grand_total|money }}</dd></dl>
+    <h3 style="margin-top:16px">Delivery</h3>
+    <p>{{ order.ship_name }}<br>{{ order.ship_line1 }}<br>{{ order.ship_city }}, {{ order.ship_region }} {{ order.ship_postal_code }}<br><span class="muted small">{{ order.shipping_method }} · {{ order.payment_method }}</span></p>
+    <a class="btn" href="{{ url_for('support.new_ticket') }}">Get help with this order</a>
+  </div>
+</div>
+{% endblock %}

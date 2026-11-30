@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Help Center — NexaMart{% endblock %}
+{% block content %}
+<section class="help-hero">
+  <h1>How can we help?</h1>
+  <p>Search our guides or get in touch with the support team.</p>
+  <form method="get" action="{{ url_for('support.help_search') }}"><input type="search" name="q" placeholder="e.g. returns, track order, password" aria-label="Search help"><button type="submit">Search</button></form>
+</section>
+<div class="two section">
+  <section class="card pad">
+    <h2>Popular articles</h2>
+    <div class="article-list">{% for a in popular %}<a href="{{ url_for('support.article', slug=a.slug) }}"><b>{{ a.title }}</b><div class="muted small">{{ a.summary }}</div></a>{% endfor %}</div>
+  </section>
+  <div>
+    <section class="card pad">
+      <h2>Browse topics</h2>
+      {% for gr in groups %}<a class="chip" style="display:inline-block;margin:0 6px 8px 0" href="{{ url_for('support.help_search', q=gr.category.split(' ')[0]) }}">{{ gr.category }} · {{ gr.n }}</a>{% endfor %}
+    </section>
+    <section class="card pad" style="margin-top:16px">
+      <h2>Still need help?</h2>
+      <p class="muted">Our team replies within one business day, 7 days a week.</p>
+      <a class="btn primary" href="{{ url_for('support.new_ticket') }}">Open a support ticket</a>
+      <a class="btn" href="{{ url_for('support.tickets') }}">My tickets</a>
+    </section>
+  </div>
+</div>
+{% endblock %}

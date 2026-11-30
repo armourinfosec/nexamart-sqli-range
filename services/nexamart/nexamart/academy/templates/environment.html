@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Environment · SQLi Range{% endblock %}
+{% block content %}
+<h1>Environment</h1>
+<p class="muted">The database engines behind the labs, the safety limits on injected statements, how the environment is isolated, and the register of every deliberate vulnerability.</p>
+<div class="grid split" style="margin-bottom:16px" id="env-cards">
+  <section class="card card-pad table-scroll">
+    <h2>Database engines</h2>
+    <table class="tbl"><thead><tr><th>Engine</th><th>Status</th><th>Labs</th></tr></thead><tbody>
+    {% for k, label in engine_labels.items() %}
+      <tr><td>{{ label }}</td>
+        <td>{% if engines.get(k) %}<span class="badge b-solved">Online</span>{% else %}<span class="badge b-unavailable">Offline</span>{% endif %}</td>
+        <td class="small">{% for s in specs if s.engine == k %}<code>{{ s.lab }}</code> {% endfor %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% if engines.get('postgres') %}<p class="small muted" style="margin:10px 0 0">PostgreSQL extensions available to the labs: {{ pg_extensions|join(', ') or 'none' }}.</p>{% endif %}
+    <p class="small muted" style="margin:6px 0 0">SQL Server is optional: <code>docker compose --profile mssql up --build</code>.</p>
+  </section>
+  <section class="card card-pad">
+    <h2>Safety limits</h2>
+    <dl class="facts">
+      <dt>Time-based threshold</dt><dd>{{ settings.time_threshold_s|round(1) }} s</dd>
+      <dt>Statement cap</dt><dd>{{ settings.max_query_s|round(1) }} s (cancelled after this)</dd>
+      <dt>Concurrent statements</dt><dd>{{ settings.max_concurrent_queries }} per lab, per worker</dd>
+      <dt>Collaborator</dt><dd>{{ 'listening' if oast_ok else 'not running' }}</dd>
+      <dt>Mode</dt><dd>{{ settings.mode }}</dd>
+    </dl>
+  </section>
+</div>
+<div class="grid split" style="margin-bottom:16px">
+  <section class="card card-pad">
+    <h2>Isolation</h2>
+    <ul class="clean">
+      <li>Shop and dashboard are published on <code>127.0.0.1</code> only.</li>
+      <li>Databases, shop, dashboard and collaborator share an internal Docker network with no route to the internet or the host.</li>
+      <li>Each lab connects with its own database account that can only read and write its own database.</li>
+      <li>All data is synthetic; secrets are regenerated on every reset.</li>
+    </ul>
+  </section>
+  <section class="card card-pad">
+    <h2>Stop and remove everything</h2>
+    <pre><code>docker compose --profile mssql down -v --remove-orphans --rmi local</code></pre>
+  </section>
+</div>
+<section class="card card-pad table-scroll">
+  <h2>Vulnerability register</h2>
+  <table class="tbl"><thead><tr><th>ID</th><th>Engine</th><th>Route · parameter</th><th>CWE</th></tr></thead><tbody>
+  {% for s in specs %}<tr><td><a href="{{ url_for('lab_page', lab_id=s.lab) }}"><code>{{ s.id }}</code></a></td><td class="small">{{ engine_labels[s.engine] }}</td><td class="small"><code>{{ s.route }}</code> · {{ s.parameter }}</td><td class="small">{{ s.cwe|join(', ') }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endblock %}

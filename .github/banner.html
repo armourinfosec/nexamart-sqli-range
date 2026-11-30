@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  :root {
+    --brand: #2b5bf0;
+    --brand-deep: #1f3fb8;
+    --ink: #eef2ff;
+    --muted: #97a3c8;
+    --amber: #f5a524;
+    --bg0: #080c1a;
+    --bg1: #121a36;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1280px; height: 640px; }
+  body {
+    font-family: "DejaVu Sans", "Liberation Sans", Arial, sans-serif;
+    background: radial-gradient(1100px 680px at 18% 8%, #1c2957 0%, var(--bg1) 42%, var(--bg0) 100%);
+    color: var(--ink);
+    position: relative;
+    overflow: hidden;
+  }
+  /* faint schema grid */
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,.045) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(900px 560px at 20% 10%, #000 20%, transparent 78%);
+  }
+  .glow {
+    position: absolute; width: 760px; height: 760px; right: -230px; top: -280px;
+    background: radial-gradient(circle, rgba(43,91,240,.34) 0%, rgba(43,91,240,0) 68%);
+  }
+  .wrap { position: relative; height: 100%; padding: 74px 80px; display: flex; flex-direction: column; }
+
+  .mark { display: flex; align-items: center; gap: 20px; }
+  .logo {
+    width: 68px; height: 68px; border-radius: 17px; flex: none;
+    background: linear-gradient(160deg, var(--brand) 0%, var(--brand-deep) 100%);
+    box-shadow: 0 10px 34px rgba(43,91,240,.42);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .brandname { font-size: 27px; font-weight: 700; letter-spacing: .035em; }
+  .brandsub { font-size: 15.5px; color: var(--muted); letter-spacing: .14em; text-transform: uppercase; margin-top: 5px; }
+
+  h1 {
+    margin-top: 46px;
+    font-size: 78px; line-height: 1.02; font-weight: 700; letter-spacing: -.021em;
+  }
+  h1 .accent {
+    background: linear-gradient(95deg, #6d9bff 0%, #2b5bf0 62%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .tagline {
+    margin-top: 26px; font-size: 24px; line-height: 1.45; color: #c3cdeb; max-width: 648px;
+  }
+
+  .chips { margin-top: auto; padding-top: 18px; display: flex; align-items: center; gap: 11px; flex-wrap: wrap; }
+  .chip {
+    font-size: 17px; padding: 10px 17px; border-radius: 999px;
+    border: 1px solid rgba(160,180,235,.26); color: #cdd7f2;
+    background: rgba(255,255,255,.045);
+  }
+  .chip.count { border-color: rgba(43,91,240,.72); background: rgba(43,91,240,.22); color: #e6ecff; font-weight: 700; }
+
+  .warn { margin-top: 26px; font-size: 16.5px; color: var(--amber); display: flex; align-items: center; gap: 11px; }
+
+  /* payload card */
+  .card {
+    position: absolute; right: 80px; top: 232px; width: 396px;
+    border: 1px solid rgba(160,180,235,.2); border-radius: 15px;
+    background: rgba(8,12,26,.62);
+    padding: 22px 24px;
+    font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
+    font-size: 15px; line-height: 1.92;
+    box-shadow: 0 22px 60px rgba(0,0,0,.45);
+  }
+  .card .hdr {
+    font-size: 12.5px; letter-spacing: .17em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 14px; font-family: "DejaVu Sans", Arial, sans-serif;
+  }
+  .k { color: #7fa8ff; }
+  .s { color: #6fd3a6; }
+  .c { color: #6b7694; }
+  .hit { color: var(--amber); }
+
+  .rule { position: absolute; left: 0; right: 0; bottom: 0; height: 7px;
+          background: linear-gradient(90deg, var(--brand) 0%, #6d9bff 48%, var(--amber) 100%); }
+</style>
+</head>
+<body>
+  <div class="grid"></div>
+  <div class="glow"></div>
+
+  <div class="card">
+    <div class="hdr">GET /products?category=</div>
+    <div><span class="c">-- intended</span></div>
+    <div><span class="k">WHERE</span> c.slug = <span class="s">'audio'</span></div>
+    <div>&nbsp;&nbsp;<span class="k">AND</span> p.is_released = <span class="s">1</span></div>
+    <div style="height:10px"></div>
+    <div><span class="c">-- injected</span></div>
+    <div><span class="k">WHERE</span> c.slug = <span class="s">'audio'</span><span class="hit">' OR 1=1 -- </span></div>
+    <div>&nbsp;&nbsp;<span class="c">→ 8 unreleased rows</span></div>
+  </div>
+
+  <div class="wrap">
+    <div class="mark">
+      <div class="logo">
+        <svg width="38" height="38" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M9 23V9l14 14V9" stroke="white" stroke-width="3.4" fill="none"
+                stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brandname">NexaMart</div>
+        <div class="brandsub">Armour Infosec · Training Range</div>
+      </div>
+    </div>
+
+    <h1>SQL Injection<br><span class="accent">Training Range</span></h1>
+    <p class="tagline">A realistic e-commerce shop with 23 hands-on labs &mdash; every one solved against a real
+      database, on its own isolated instance.</p>
+
+    <div class="chips">
+      <span class="chip count">23 labs</span>
+      <span class="chip">MySQL</span>
+      <span class="chip">PostgreSQL</span>
+      <span class="chip">SQLite</span>
+      <span class="chip">SQL Server</span>
+      <span class="chip">Docker</span>
+    </div>
+
+    <div class="warn">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 3L2 20h20L12 3z" stroke="#f5a524" stroke-width="2.1" stroke-linejoin="round"/>
+        <path d="M12 9.5v5M12 17.4v.2" stroke="#f5a524" stroke-width="2.1" stroke-linecap="round"/>
+      </svg>
+      Intentionally vulnerable &mdash; runs on localhost only, never expose it to a network.
+    </div>
+  </div>
+
+  <div class="rule"></div>
+</body>
+</html>

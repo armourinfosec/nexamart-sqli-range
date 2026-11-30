@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "macros.html" import product_card, empty, csrf with context %}
+{% block title %}{{ q or 'Search' }} — NexaMart{% endblock %}
+{% block content %}
+<div class="toolbar">
+  <div><h1 style="margin:0">{% if q %}Results for “{{ q }}”{% else %}Search{% endif %}</h1>
+    {% if q %}<span class="muted">{{ results|length }} products</span>{% endif %}</div>
+  {% if q and current_user %}
+  <form method="post" action="{{ url_for('shop.save_search') }}" style="display:flex;gap:8px">{{ csrf() }}
+    <input type="hidden" name="q" value="{{ q }}"><input type="text" name="name" placeholder="Name this search" style="width:180px">
+    <button class="btn" type="submit">Save this search</button>
+  </form>
+  {% elif q %}<a class="small" href="{{ url_for('account.login', next=request.full_path) }}">Sign in to save this search</a>{% endif %}
+</div>
+{% if not q %}
+  {{ empty('What are you looking for?', 'Search by product name or brand — for example “headphones” or “Halcyon”.') }}
+{% elif results %}
+  <div class="grid">{% for p in results %}{{ product_card(p) }}{% endfor %}</div>
+{% else %}
+  {{ empty('No matches', 'Check the spelling or try a more general term.') }}
+{% endif %}
+{% endblock %}
