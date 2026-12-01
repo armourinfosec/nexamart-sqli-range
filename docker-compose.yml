@@ -107,12 +107,12 @@ services:
     command: ["python", "-m", "nexamart.oast.server"]
     environment:
       OAST_DOMAIN: oast.nexamart.internal
-      OAST_IP: 172.29.153.53
+      OAST_IP: ${OAST_IP:-172.29.153.53}
     sysctls:
       net.ipv4.ip_unprivileged_port_start: "0"
     networks:
       labnet:
-        ipv4_address: 172.29.153.53
+        ipv4_address: ${OAST_IP:-172.29.153.53}
 
   mysql:
     image: mysql:8.4
@@ -142,7 +142,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexamart-local-pg-pw}
-      OAST_DNS_IP: 172.29.153.53
+      OAST_DNS_IP: ${OAST_IP:-172.29.153.53}
     volumes:
       - pg-data:/var/lib/postgresql/data
     networks: [labnet]
@@ -161,6 +161,12 @@ services:
       MSSQL_PID: Developer
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Nexamart-local-SA-pw1}
     networks: [labnet]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S 127.0.0.1 -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+      start_period: 20s
 
   tests:
     <<: *app
@@ -185,12 +191,12 @@ networks:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.29.153.0/24
+        - subnet: ${LABNET_SUBNET:-172.29.153.0/24}
   edge:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.29.154.0/24
+        - subnet: ${EDGE_SUBNET:-172.29.154.0/24}
     driver_opts:
       com.docker.network.bridge.enable_ip_masquerade: "false"
 

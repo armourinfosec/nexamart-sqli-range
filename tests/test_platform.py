@@ -149,6 +149,7 @@ def test_academy_uses_the_shared_layout(env):
 
     from nexamart.labs import catalog
 
+    env.fresh("SQL-01")  # a ready, unsolved, unlaunched instance, whatever ran before this test
     a = env.academy.test_client()
     for path, active in (("/", "Labs"), ("/labs/SQL-01", "Labs"), ("/progress", "Progress"),
                          ("/collaborator", "Collaborator"), ("/environment", "Environment")):
@@ -169,7 +170,14 @@ def test_academy_uses_the_shared_layout(env):
     for badge in ("b-cat", "b-cwe", "b-beginner", "b-intermediate", "b-advanced"):
         assert badge in labs
     assert re.search(r'class="badge b-(not_started|in_progress|solved)"', labs)  # status badge on available labs
-    assert "b-unavailable" in labs  # SQL Server is not running in this test environment
+    # Every card's status badge matches its engine: "Unavailable" exactly when that engine is not running here.
+    for lab in catalog.LABS:
+        card = re.search(rf'<a class="card lab-card" href="/labs/{lab.id}".*?</a>', labs, re.S).group(0)
+        if env.engines.get(lab.engine):
+            assert "b-unavailable" not in card, f"{lab.id}: {lab.engine} is running but the card says Unavailable"
+            assert re.search(r'class="badge b-(not_started|in_progress|solved)"', card), lab.id
+        else:
+            assert 'class="badge b-unavailable"' in card and ">Unavailable<" in card, f"{lab.id}: {lab.engine} is down"
     assert "Clear progress" not in labs  # moved to the Progress page
 
     lab = a.get("/labs/SQL-01").get_data(as_text=True)
@@ -320,6 +328,7 @@ def test_shop_shows_no_training_branding(env):
     assert not any("armour" in p.name.lower() for p in shop_static.rglob("*")), "brand file inside the shop"
 
 
+@pytest.mark.host  # README.md and .github/ are in the repository, not in the test image
 def test_readme_image_paths_exist():
     """Every image the README references is in the repository."""
     import re

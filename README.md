@@ -46,7 +46,7 @@ the academy for you.
 ./nexamart status            # containers and the URLs the range is running on
 ./nexamart logs academy      # follow one service's logs
 ./nexamart reset WHR-01      # rebuild one lab's database with fresh secrets (or: ./nexamart reset for all)
-./nexamart test              # full automated test suite against the real engines
+./nexamart test              # every test, in a disposable copy of the range; ends with a TOTAL line
 ./nexamart stop              # stop, keep data
 ./nexamart down              # stop and remove everything (containers, volumes, networks, the lab's images)
 ```

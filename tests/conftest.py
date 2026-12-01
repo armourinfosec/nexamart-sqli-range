@@ -25,6 +25,13 @@ os.environ.setdefault("LAB_DB_PREFIX", "t_")
 os.environ.setdefault("STOREFRONT_PUBLIC_URL", "http://shop.test")
 
 
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "host: needs the repository checkout and the host's Docker CLI (launcher, README); `./nexamart test` runs these "
+        "on the host and every other test inside the disposable test copy, so each test runs exactly once.")
+
+
 class Env:
     def __init__(self):
         from nexamart.academy import create_app as academy_app

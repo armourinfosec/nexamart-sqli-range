@@ -135,12 +135,27 @@ with, so to change one later run `./nexamart down` first (this removes every lab
 ## Run the tests
 
 ```bash
-./nexamart test                 # same as: docker compose --profile test run --rm tests
+./nexamart test                              # every test; ends with one line, e.g. TOTAL: 82 passed, 0 failed, 0 skipped
+./nexamart test tests/test_labs.py -k MSS    # extra pytest arguments go to both suites
 ```
 
-The `tests` service runs `pytest` inside the internal network against the real MySQL, PostgreSQL and collaborator
-(and SQL Server if that profile is running). It uses its own SQLite training state and prefixes its databases with
-`t_` (`LAB_DB_PREFIX`), so it never touches the academy's lab instances.
+`./nexamart test` starts a **separate, disposable copy** of the range: its own Compose project
+(`nexamart-sqli-range-test`), its own internal network (`172.29.163.0/24`), fresh MySQL, PostgreSQL and SQL Server
+databases and its own collaborator. It publishes nothing, and the running range and your academy progress are not
+touched. It runs two suites, so that every test runs exactly once and none is skipped:
+
+| Suite | Where | What |
+|---|---|---|
+| 1 | the copy's `tests` container | the shop, the academy and every lab on its own engine (MySQL, PostgreSQL, SQLite, SQL Server), the collaborator and out-of-band labs, isolation and bounded-execution checks |
+| 2 | this computer | the launcher (`up [address]`, refused addresses, `.env` untouched) and the README's image paths: tests marked `host`, which need the repository and the Docker CLI |
+
+It prints each suite's counts and a `TOTAL` line, removes the copy (containers, network and volumes) and exits non-zero
+if anything failed. Suite 2 needs `python3` with `pytest`, `flask` and `pyyaml` on this computer
+(`python3 -m pip install -r services/nexamart/requirements.txt`). SQL Server needs an x86-64 machine with about 2 GB
+of free memory.
+
+`docker compose --profile test run --rm tests` still works for a quick run of suite 1 against the running range's
+engines (prefixed `t_` databases and its own training state, so the academy's lab instances are not touched).
 
 Locally, without Docker, only the tests that need no external engine run. The rest are skipped:
 

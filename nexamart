@@ -8,7 +8,8 @@
 #   ./nexamart down               stop and REMOVE containers, networks, volumes and the lab's own images
 #   ./nexamart status             show container status and the URLs the range is running on
 #   ./nexamart logs [service]     follow logs (storefront, academy, mysql, postgres, oast, gateway, mssql)
-#   ./nexamart test [pytest args] run the full test suite against the real database engines
+#   ./nexamart test [pytest args] run every test in a separate, disposable copy of the range (all four engines and
+#                                 the collaborator) plus the launcher tests on this computer; prints one TOTAL line
 #   ./nexamart reset [<lab-id>]   rebuild one lab (for example WHR-01) or every lab; academy progress is kept
 #
 # SQL Server labs: set COMPOSE_PROFILES=mssql in .env before `./nexamart up`.
@@ -193,14 +194,54 @@ case "$cmd" in
     compose logs -f "$@"
     ;;
   test)
-    # Tests use their own training-state file and prefixed lab databases, so a running range and its
-    # progress are untouched. Engines that are not running (for example SQL Server) are skipped.
+    # A separate, disposable copy of the range: its own Compose project, network, volumes and SQL Server. Nothing is
+    # published, and the running range and its progress are untouched. Every test runs exactly once: tests marked
+    # `host` (launcher, README) on this computer, every other test inside the copy's test container.
     check_docker
     ensure_env
-    export BIND_ADDRESS=127.0.0.1   # the test container publishes nothing; never widen anything it starts
+    export BIND_ADDRESS=127.0.0.1   # the copy publishes nothing; never widen anything it starts
     if [ -n "${NEXAMART_DRY_RUN:-}" ]; then dry_run_report; exit 0; fi
-    compose --profile test build tests
-    compose --profile test run --rm tests python -m pytest -q -p no:cacheprovider tests "$@"
+    TEST_PROJECT="${NEXAMART_TEST_PROJECT:-${PROJECT}-test}"
+    export LABNET_SUBNET="${NEXAMART_TEST_SUBNET:-172.29.163.0/24}" EDGE_SUBNET="${NEXAMART_TEST_EDGE_SUBNET:-172.29.164.0/24}"
+    export OAST_IP="${NEXAMART_TEST_OAST_IP:-172.29.163.53}"
+    iso() { docker compose -p "$TEST_PROJECT" --profile test --profile mssql "$@"; }
+    results="$(mktemp -d)"
+    trap 'echo "== Removing the test copy"; iso down --volumes --remove-orphans >/dev/null 2>&1 || true; rm -rf "$results"' EXIT
+    echo "== Building the test image"
+    iso build tests
+    echo "== Starting the disposable test copy ($TEST_PROJECT): MySQL, PostgreSQL, SQL Server, collaborator"
+    iso up -d --wait --wait-timeout 600 mysql postgres oast mssql
+    status=0
+    echo "== Suite 1/2 — test container: shop, academy, every lab on every engine, collaborator"
+    iso run --rm tests python -m pytest -q -p no:cacheprovider -m "not host" tests "$@" 2>&1 | tee "$results/container.log" \
+      || status=$?
+    echo "== Suite 2/2 — this computer: launcher and README"
+    if python3 -c 'import pytest, flask, yaml' 2>/dev/null; then
+      python3 -m pytest -q -p no:cacheprovider -m host tests "$@" 2>&1 | tee "$results/host.log" || { rc=$?; [ $rc -eq 5 ] || status=$rc; }
+    else
+      echo "Suite 2 needs python3 with pytest, flask and pyyaml: python3 -m pip install -r services/nexamart/requirements.txt" \
+        | tee "$results/host.log" >&2
+      status=1
+    fi
+    summary() {  # summary LOG -> "passed failed skipped" from pytest's final line (errors count as failed)
+      local line
+      line="$(grep -E '[0-9]+ (passed|failed|skipped|errors?|deselected)' "$1" | tail -n 1 || true)"
+      awk -v l="$line" 'BEGIN {
+        p = f = s = 0; n = split(l, w, /[ ,]+/)
+        for (i = 2; i <= n; i++) {
+          if (w[i] == "passed") p = w[i-1]; else if (w[i] == "failed") f += w[i-1]
+          else if (w[i] == "skipped") s = w[i-1]; else if (w[i] ~ /^errors?$/) f += w[i-1]
+        }
+        print p + 0, f + 0, s + 0 }'
+    }
+    read -r cp cf cs < <(summary "$results/container.log")
+    read -r hp hf hs < <(summary "$results/host.log")
+    echo
+    echo "  Suite 1 (test container): ${cp} passed, ${cf} failed, ${cs} skipped"
+    echo "  Suite 2 (this computer):  ${hp} passed, ${hf} failed, ${hs} skipped"
+    echo "TOTAL: $((cp + hp)) passed, $((cf + hf)) failed, $((cs + hs)) skipped"
+    [ $((cf + hf)) -eq 0 ] || status=1
+    exit "$status"
     ;;
   reset)
     load_env
@@ -212,11 +253,11 @@ case "$cmd" in
     compose exec -T academy python -m nexamart.labs.reset_cli "$target"
     ;;
   help|-h|--help)
-    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *)
     echo "Unknown command: $cmd" >&2
-    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

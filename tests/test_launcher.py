@@ -18,9 +18,12 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCHER = ROOT / "nexamart"
 
-pytestmark = pytest.mark.skipif(
-    not LAUNCHER.exists() or shutil.which("bash") is None or shutil.which("docker") is None,
-    reason="needs the repository's launcher, bash and the docker CLI (not available inside the test image)")
+pytestmark = [
+    pytest.mark.host,  # `./nexamart test` runs this module on the host, where the launcher and Docker exist
+    pytest.mark.skipif(
+        not LAUNCHER.exists() or shutil.which("bash") is None or shutil.which("docker") is None,
+        reason="needs the repository's launcher, bash and the docker CLI (not available inside the test image)"),
+]
 
 
 def local_ipv4s() -> list[str]:

@@ -18,9 +18,11 @@ NEXAMART_ACADEMY_PORT=18390
 
 ### `Pool overlaps with other one on this address space`
 
-The internal network uses `172.29.153.0/24` and the collaborator is pinned to `172.29.153.53`. If that range is
-already used on your machine, change the subnet under `networks.labnet.ipam`, the `oast` `ipv4_address`, `OAST_IP`
-and the `postgres` service's `OAST_DNS_IP` in `docker-compose.yml`. All four must agree.
+The internal network uses `172.29.153.0/24` (the gateway's network `172.29.154.0/24`) and the collaborator is
+pinned to `172.29.153.53`. If those ranges are already used on your machine, set `LABNET_SUBNET`, `EDGE_SUBNET` and
+`OAST_IP` in `.env` (the collaborator's address must sit inside `LABNET_SUBNET`), run `./nexamart down` and
+`./nexamart up`. `./nexamart test` uses `172.29.163.0/24` and `172.29.164.0/24`; override them with
+`NEXAMART_TEST_SUBNET`, `NEXAMART_TEST_EDGE_SUBNET` and `NEXAMART_TEST_OAST_IP` if they collide.
 
 ### The academy shows "Preparing…" for a long time
 
@@ -114,11 +116,15 @@ it. Existing templates are reused until their version changes, so you may need `
 
 ## Tests
 
-### `./nexamart test` skips engine tests
+### `./nexamart test` reports skipped or failed tests
 
-The tests skip an engine they cannot reach. Make sure `mysql` and `postgres` are healthy (the `tests` service waits
-for them). SQL Server tests run only when the `mssql` profile is up as well (`COMPOSE_PROFILES=mssql` in `.env`, then
-`./nexamart up` and `./nexamart test`).
+`./nexamart test` starts its own disposable copy with every engine, including SQL Server, so nothing should be
+skipped. If SQL Server does not become healthy (`up --wait` times out), check that the machine is x86-64 and has
+about 2 GB of free memory. If suite 2 reports that `pytest`, `flask` or `pyyaml` is missing, install them on this
+computer: `python3 -m pip install -r services/nexamart/requirements.txt`.
+
+A plain `docker compose --profile test run --rm tests` uses the running range's engines instead, so it skips the
+SQL Server tests unless the `mssql` profile is running, and it skips the `host` tests, which need the repository.
 
 ### Local `python3 -m pytest` skips most tests
 
