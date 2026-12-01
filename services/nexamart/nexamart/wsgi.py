@@ -49,6 +49,6 @@ def academy_app():
     app = create_app(s, st, Provisioner(s, st), start_threads=True)
     banner = (f"\n{'=' * 64}\n  NexaMart shop (business app):   {s.storefront_url}\n"
               f"  Security Academy (labs):        {s.academy_url}\n"
-              f"  Bound to 127.0.0.1 only. Stop with: docker compose down -v\n{'=' * 64}")
+              f"  Published on {s.bind_address} only. Stop and remove with: ./nexamart down\n{'=' * 64}")
     log.info(banner)
     return app

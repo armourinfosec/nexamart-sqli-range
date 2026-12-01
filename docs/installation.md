@@ -27,6 +27,30 @@ survive), builds the images, starts everything and waits until the shop and the 
 URLs. `python3 main.py` runs the same command and opens the academy in your browser. Plain
 `docker compose up --build` still works and uses the same `.env` (or the built-in defaults when there is none).
 
+### Reaching the range from another machine
+
+By default the range runs on 127.0.0.1 and only this computer can reach it. On a trusted, isolated lab network you
+can start it on one of this computer's IPv4 addresses instead:
+
+```bash
+./nexamart up 192.168.1.7    # shop: http://192.168.1.7:8380   academy: http://192.168.1.7:8390
+./nexamart up                # back to 127.0.0.1
+```
+
+> **Warning.** On a network address, this intentionally vulnerable range is reachable by **every machine that can
+> reach that address**. Use it only on a trusted, isolated lab network.
+
+- The address must be one of this computer's IPv4 addresses (`ip -4 -o addr show`). The launcher refuses `0.0.0.0`
+  (every interface), hostnames, malformed addresses and addresses that are not on this computer with a one-line
+  reason and exit code 2, before building or starting anything.
+- It applies to that run only. It reaches Docker Compose as `BIND_ADDRESS` in the launcher's environment, after
+  `.env` is read, and is never written to `.env` or any other file. `.env` keeps `BIND_ADDRESS=127.0.0.1`.
+- Everything follows the address: both published ports (and nothing else), the launcher's readiness checks, the URLs
+  it prints, and the academy's links and launch redirects to the shop. Containers keep talking to each other by
+  their internal names, and every lab is solvable from the other machine.
+- `./nexamart status` reads the address from the running gateway; `stop`, `logs` and `reset` leave the range on the
+  address it is running on. `./nexamart test` never publishes anything.
+
 On first start the services come up in this order:
 
 1. `mysql` initialises and runs `services/mysql/init/00-bootstrap.sh`, which creates the `nexamart_academy` (training
@@ -88,7 +112,7 @@ Settings live in `.env` next to `docker-compose.yml`; `.env.example` lists every
 
 | Variable | Default | Effect |
 |---|---|---|
-| `BIND_ADDRESS` | `127.0.0.1` | Interface the gateway publishes on. Keep `127.0.0.1`; the launcher warns about anything else. |
+| `BIND_ADDRESS` | `127.0.0.1` | Interface plain `docker compose` publishes on. Keep `127.0.0.1`. The launcher always uses 127.0.0.1 unless you pass an address to `./nexamart up` (see above). |
 | `NEXAMART_SHOP_PORT` | `8380` | Local port for the shop |
 | `NEXAMART_ACADEMY_PORT` | `8390` | Local port for the academy |
 | `LAB_TIME_THRESHOLD_SECONDS` | `5` | Statement time that completes TIM-01 / MSS-02 |

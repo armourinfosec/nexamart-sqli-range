@@ -18,7 +18,7 @@ describes those controls, the weaknesses that exist on purpose, and what the env
 
 | Control | Where | Effect |
 |---|---|---|
-| Ports bound to `127.0.0.1` only | `gateway.ports` in `docker-compose.yml`, `BIND_ADDRESS=127.0.0.1` in `.env` | Shop (`8380`) and academy (`8390`) are not reachable from other machines. The launcher warns if `BIND_ADDRESS` is changed. |
+| Ports bound to `127.0.0.1` by default | `gateway.ports` in `docker-compose.yml`, `BIND_ADDRESS=127.0.0.1` in `.env` | Shop (`8380`) and academy (`8390`) are not reachable from other machines. `./nexamart up <address>` publishes them on one of this computer's addresses for that run only (never `0.0.0.0`, never written to a file) and warns that every machine reaching it can reach the range; `./nexamart up` returns to 127.0.0.1. |
 | Single published service | Only `gateway` (nginx) has `ports:` | Databases, shop, academy and collaborator are never published. |
 | Internal network | `labnet` with `internal: true` | No default route: containers on it cannot reach the internet, your LAN or metadata addresses such as `169.254.169.254`. |
 | Edge network without masquerading | `edge` with `com.docker.network.bridge.enable_ip_masquerade: "false"` | The gateway, the only container with a second network, cannot originate NATed traffic to the internet. |

@@ -1,6 +1,7 @@
 # NexaMart SQLi Range — an INTENTIONALLY VULNERABLE SQL injection training environment.
 #
 #   Start:            ./nexamart up          (or: docker compose up --build)
+#   On a LAN address: ./nexamart up 192.168.1.7   (this run only; trusted, isolated lab networks only)
 #   With SQL Server:  set COMPOSE_PROFILES=mssql in .env, then ./nexamart up
 #   Run the tests:    ./nexamart test        (or: docker compose --profile test run --rm tests)
 #   Stop & remove:    ./nexamart down
@@ -34,8 +35,10 @@ x-limits: &limits
   LAB_TIME_THRESHOLD_SECONDS: ${LAB_TIME_THRESHOLD_SECONDS:-5}
   LAB_MAX_QUERY_SECONDS: ${LAB_MAX_QUERY_SECONDS:-12}
   LAB_MAX_CONCURRENT_QUERIES: ${LAB_MAX_CONCURRENT_QUERIES:-4}
-  STOREFRONT_PUBLIC_URL: http://127.0.0.1:${NEXAMART_SHOP_PORT:-8380}
-  ACADEMY_PUBLIC_URL: http://127.0.0.1:${NEXAMART_ACADEMY_PORT:-8390}
+  # Absolute URLs as the learner's browser sees them: they follow the address the gateway is published on.
+  BIND_ADDRESS: ${BIND_ADDRESS:-127.0.0.1}
+  STOREFRONT_PUBLIC_URL: http://${BIND_ADDRESS:-127.0.0.1}:${NEXAMART_SHOP_PORT:-8380}
+  ACADEMY_PUBLIC_URL: http://${BIND_ADDRESS:-127.0.0.1}:${NEXAMART_ACADEMY_PORT:-8390}
   MYSQL_HOST: mysql
   PG_HOST: postgres
   MSSQL_HOST: mssql

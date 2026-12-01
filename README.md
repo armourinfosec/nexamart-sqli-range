@@ -12,7 +12,7 @@
 # NexaMart SQLi Range
 
 > **Intentionally vulnerable.** This project contains deliberate SQL injection flaws for security training.
-> Run it only on your own machine. It binds to `127.0.0.1` by default; never expose it to a network.
+> Run it only on your own machine. It binds to `127.0.0.1` by default; never expose it to an untrusted network.
 
 NexaMart SQLi Range is a local, self-contained training platform for learning and practising SQL injection.
 It has two separate web applications:
@@ -38,18 +38,35 @@ free on localhost.
 ```
 
 `up` creates `.env` from `.env.example` with random database passwords (first run only), builds the images, starts
-everything on 127.0.0.1 and prints the URLs. Then open the academy at <http://127.0.0.1:8390>, pick a lab and press
+everything on 127.0.0.1 (the default) and prints the URLs. Then open the academy at <http://127.0.0.1:8390>, pick a lab and press
 **Launch lab**. The shop opens in a new tab, bound to that lab's database. `python3 main.py` does the same and opens
 the academy for you.
 
 ```bash
-./nexamart status            # containers and URLs
+./nexamart status            # containers and the URLs the range is running on
 ./nexamart logs academy      # follow one service's logs
 ./nexamart reset WHR-01      # rebuild one lab's database with fresh secrets (or: ./nexamart reset for all)
 ./nexamart test              # full automated test suite against the real engines
 ./nexamart stop              # stop, keep data
 ./nexamart down              # stop and remove everything (containers, volumes, networks, the lab's images)
 ```
+
+### On another machine (trusted lab network only)
+
+The range runs on 127.0.0.1 by default. To reach it from another machine on a trusted, isolated lab network, start it
+on one of this computer's IPv4 addresses:
+
+```bash
+./nexamart up 192.168.1.7    # this computer's LAN address; shop on :8380, academy on :8390 at that address
+./nexamart up                # back to 127.0.0.1
+```
+
+> **Warning.** On a network address, this intentionally vulnerable range is reachable by **every machine that can
+> reach that address**. Use it only on a trusted, isolated lab network, never on a shared, office or public network.
+
+The address applies to that run only: it is never written to `.env` or any other file, and `./nexamart up` with no
+address always returns the range to 127.0.0.1. The launcher refuses `0.0.0.0`, hostnames and addresses that are not
+on this computer. `./nexamart status` shows the address the range is actually running on.
 
 Optional SQL Server labs (MSS-01, MSS-02, large x86-64 image): set `COMPOSE_PROFILES=mssql` in `.env`, then
 `./nexamart up`.

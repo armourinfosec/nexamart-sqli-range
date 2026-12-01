@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # NexaMart SQLi Range — helper commands.
 #
-#   ./nexamart up                 build images and start the range (127.0.0.1 only), then print the URLs
+#   ./nexamart up [address]       build and start the range, then print the URLs. Without an address it runs on
+#                                 127.0.0.1 (this computer only). With one of this computer's IPv4 addresses, for
+#                                 example ./nexamart up 192.168.1.7, it runs there instead, for this run only.
 #   ./nexamart stop               stop the containers but keep them and their data
 #   ./nexamart down               stop and REMOVE containers, networks, volumes and the lab's own images
-#   ./nexamart status             show container status and URLs
+#   ./nexamart status             show container status and the URLs the range is running on
 #   ./nexamart logs [service]     follow logs (storefront, academy, mysql, postgres, oast, gateway, mssql)
 #   ./nexamart test [pytest args] run the full test suite against the real database engines
 #   ./nexamart reset [<lab-id>]   rebuild one lab (for example WHR-01) or every lab; academy progress is kept
 #
 # SQL Server labs: set COMPOSE_PROFILES=mssql in .env before `./nexamart up`.
 #
-# INTENTIONALLY VULNERABLE TRAINING ENVIRONMENT. Keep it bound to 127.0.0.1.
+# INTENTIONALLY VULNERABLE TRAINING ENVIRONMENT. Keep it on 127.0.0.1 unless you are on a trusted, isolated lab
+# network; `./nexamart up` with no address always brings it back to 127.0.0.1.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -70,13 +73,55 @@ check_docker() {
   fi
 }
 
-shop_url() { echo "http://127.0.0.1:${NEXAMART_SHOP_PORT:-8380}"; }
-academy_url() { echo "http://127.0.0.1:${NEXAMART_ACADEMY_PORT:-8390}"; }
+refuse() {  # one-line reason, exit code 2, before anything is built or started
+  echo "nexamart: $*" >&2
+  exit 2
+}
 
-wait_ready() {
+local_ipv4s() {
+  if command -v ip >/dev/null 2>&1; then
+    ip -4 -o addr show 2>/dev/null | awk '{ print $4 }' | cut -d/ -f1
+  else
+    ifconfig 2>/dev/null | awk '$1 == "inet" { sub(/^addr:/, "", $2); print $2 }'
+  fi
+}
+
+lan_list() {
+  local list
+  list="$(local_ipv4s | grep -v '^127\.' | paste -sd, - | sed 's/,/, /g')"
+  echo "${list:-none found}"
+}
+
+resolve_address() {  # resolve_address [ADDRESS] -> sets ADDRESS, or refuses
+  local a="${1:-}" octet
+  case "$a" in
+    ""|127.0.0.1|localhost) ADDRESS=127.0.0.1; return 0 ;;
+    0.0.0.0) refuse "refusing 0.0.0.0 (every interface); name one of this computer's addresses instead: $(lan_list)" ;;
+  esac
+  if ! printf '%s\n' "$a" | grep -Eqx '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}'; then
+    refuse "'$a' is not an IPv4 address (hostnames are not accepted); use one of this computer's addresses: $(lan_list)"
+  fi
+  for octet in ${a//./ }; do
+    [ "$((10#$octet))" -le 255 ] || refuse "'$a' is not a valid IPv4 address"
+  done
+  local_ipv4s | grep -qxF "$a" || refuse "$a is not an address of this computer (its addresses: $(lan_list))"
+  ADDRESS="$a"
+}
+
+warn_exposed() {
+  {
+    echo
+    echo "  WARNING: the range is published on ${ADDRESS}. This INTENTIONALLY VULNERABLE application is now reachable"
+    echo "  by every machine that can reach ${ADDRESS}. Use it only on a trusted, isolated lab network."
+    echo "  Run ./nexamart up (no address) to put it back on 127.0.0.1."
+    echo
+  } >&2
+}
+
+wait_ready() {  # wait_ready SHOP_URL ACADEMY_URL — probes the address the range is bound to
   printf 'Waiting for the shop and the academy'
   for _ in $(seq 1 120); do
-    if curl -fsS -m 4 -o /dev/null "$(shop_url)/healthz" 2>/dev/null && curl -fsS -m 4 -o /dev/null "$(academy_url)/healthz" 2>/dev/null; then
+    if curl -fsS -m 4 -o /dev/null "$1/healthz" 2>/dev/null && curl -fsS -m 4 -o /dev/null "$2/healthz" 2>/dev/null; then
       echo " ready."
       return 0
     fi
@@ -88,25 +133,43 @@ wait_ready() {
   return 1
 }
 
-print_urls() {
+print_urls() {  # print_urls SHOP_URL ACADEMY_URL
   echo
-  echo "  NexaMart shop (business application):  $(shop_url)"
-  echo "  SQLi Range academy (training):          $(academy_url)"
+  echo "  NexaMart shop (business application):  $1"
+  echo "  SQLi Range academy (training):          $2"
   echo "  Learner account: casey.morgan / NexaShop!24 (each lab page lists its accounts)"
   echo "  Lab databases are prepared in the background; lab cards show Ready when done."
   echo "  Stop and remove everything:             ./nexamart down"
   echo
 }
 
+running_endpoint() {  # running_endpoint CONTAINER_PORT -> host:port the gateway publishes it on (empty if stopped)
+  compose port gateway "$1" 2>/dev/null | head -n 1
+}
+
+dry_run_report() {  # NEXAMART_DRY_RUN=1 (used by tests/test_launcher.py): show what would run, start nothing
+  echo "BIND_ADDRESS=${BIND_ADDRESS}"
+  compose config | awk '$1 == "host_ip:" { print "publish: " $2 }'
+  compose config | awk '$1 == "STOREFRONT_PUBLIC_URL:" { print "shop-url: " $2; exit }'
+}
+
 cmd="${1:-help}"
 shift || true
 case "$cmd" in
   up)
+    resolve_address "${1:-}"
     check_docker
     ensure_env
+    # This run only: set after .env is read so it wins over .env, and never written to any file.
+    export BIND_ADDRESS="$ADDRESS"
+    [ "$ADDRESS" = 127.0.0.1 ] || warn_exposed
+    if [ -n "${NEXAMART_DRY_RUN:-}" ]; then dry_run_report; exit 0; fi
     compose up -d --build
-    wait_ready
-    print_urls
+    shop="http://${ADDRESS}:${NEXAMART_SHOP_PORT:-8380}"
+    academy="http://${ADDRESS}:${NEXAMART_ACADEMY_PORT:-8390}"
+    wait_ready "$shop" "$academy"
+    print_urls "$shop" "$academy"
+    [ "$ADDRESS" = 127.0.0.1 ] || warn_exposed
     ;;
   stop)
     compose --profile mssql --profile test stop
@@ -117,9 +180,14 @@ case "$cmd" in
     echo "Range removed (containers, networks, volumes and the lab's images). .env is kept."
     ;;
   status)
-    load_env
     compose ps
-    print_urls
+    shop="$(running_endpoint 8080)"
+    academy="$(running_endpoint 8090)"
+    if [ -n "$shop" ] && [ -n "$academy" ]; then
+      print_urls "http://${shop}" "http://${academy}"   # read from the running gateway, never from a file
+    else
+      echo "The range is not running. Start it with ./nexamart up [address]"
+    fi
     ;;
   logs)
     compose logs -f "$@"
@@ -129,6 +197,8 @@ case "$cmd" in
     # progress are untouched. Engines that are not running (for example SQL Server) are skipped.
     check_docker
     ensure_env
+    export BIND_ADDRESS=127.0.0.1   # the test container publishes nothing; never widen anything it starts
+    if [ -n "${NEXAMART_DRY_RUN:-}" ]; then dry_run_report; exit 0; fi
     compose --profile test build tests
     compose --profile test run --rm tests python -m pytest -q -p no:cacheprovider tests "$@"
     ;;
@@ -142,11 +212,11 @@ case "$cmd" in
     compose exec -T academy python -m nexamart.labs.reset_cli "$target"
     ;;
   help|-h|--help)
-    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
     ;;
   *)
     echo "Unknown command: $cmd" >&2
-    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac

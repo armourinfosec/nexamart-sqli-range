@@ -31,7 +31,7 @@
   <section class="card card-pad">
     <h2>Isolation</h2>
     <ul class="clean">
-      <li>Shop and dashboard are published on <code>127.0.0.1</code> only.</li>
+      <li>Shop and dashboard are published on <code>{{ settings.bind_address }}</code> only.{% if settings.bind_address not in ('127.0.0.1', 'localhost') %} That is a network address: every machine that can reach it can reach this intentionally vulnerable range. Use it only on a trusted, isolated lab network; <code>./nexamart up</code> with no address puts it back on <code>127.0.0.1</code>.{% endif %}</li>
       <li>Databases, shop, dashboard and collaborator share an internal Docker network with no route to the internet or the host.</li>
       <li>Each lab connects with its own database account that can only read and write its own database.</li>
       <li>All data is synthetic; secrets are regenerated on every reset.</li>

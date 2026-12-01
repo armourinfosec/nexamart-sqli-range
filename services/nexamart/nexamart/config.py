@@ -57,6 +57,9 @@ class Settings:
     mssql_admin_user: str = field(default_factory=lambda: _env("MSSQL_ADMIN_USER", "sa"))
     mssql_admin_password: str = field(default_factory=lambda: _env("MSSQL_ADMIN_PASSWORD", ""))
 
+    # Address the gateway publishes the shop and the academy on (127.0.0.1 unless `./nexamart up <address>`)
+    bind_address: str = field(default_factory=lambda: _env("BIND_ADDRESS", "127.0.0.1"))
+
     # Public URLs as seen from the learner's browser
     storefront_url: str = field(default_factory=lambda: _env("STOREFRONT_PUBLIC_URL", "http://127.0.0.1:8380"))
     academy_url: str = field(default_factory=lambda: _env("ACADEMY_PUBLIC_URL", "http://127.0.0.1:8390"))
