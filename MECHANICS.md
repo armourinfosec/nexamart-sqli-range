@@ -16,6 +16,20 @@ or chosen here, and is marked accordingly. `mechanics.json` holds the same value
 | Secure comparison | dashboard → "Launch the secure version" | request §8 |
 | Lab reset | dashboard → Reset lab (rebuilds that lab's database, rotates secrets) | request §9 |
 
+## Solve notification
+
+| Value | Setting | Source |
+|---|---|---|
+| In-app solve messages | On at start; one range-wide switch, kept in the training state | `templates/solve-notification.md` |
+| Toast on screen | about 10 s, at most 4 at once | `notify.js` (shared, unchanged) |
+| Solves replayed to a newly opened page | each lab's latest of the last 10 minutes, current generation only, oldest first | `templates/solve-notification.md`; `academy/solve_feed.py` |
+| Stream keepalive | every 15 s | `templates/solve-notification.md` |
+| Solve feed reads the training state | every 1 s | design choice (a solve reaches the stream within about 3 s) |
+| Out-of-band collaborator check | every 3 s, with or without an academy page open | `templates/solve-notification.md`; `academy/solve_feed.py` |
+| Academy threads (one per open event stream) | 64 (16 or more streams leave its pages responsive) | design choice; `docker-compose.yml` |
+| Open event streams per client | 20, then `503` | `templates/solve-notification.md`; gateway `limit_conn` |
+| Shared script, worker and stylesheet cache | `max-age=3600` | `templates/solve-notification.md` |
+
 ## Labs
 
 | Value | Setting | Source |

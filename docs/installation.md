@@ -99,7 +99,10 @@ docker compose build --build-arg INSTALL_PGSQL_HTTP=false postgres
    session bound to that lab instance.
 3. Work in the shop with your browser or an intercepting proxy. Tools such as sqlmap or curl must send the shop's
    `nexamart_session` cookie, which carries the lab binding.
-4. The lab page polls its status and shows **Solved** once the validator sees the objective met.
+4. The lab page polls its status and turns to **Solved** in place once the validator sees the objective met. A toast
+   and a banner announce the solve in the academy and, while **Solve messages** is On, inside NexaMart. Flip the
+   switch from the shop's pill (bottom left) or from the academy's lab and Progress pages; it applies to the whole
+   range and survives `stop`, `up` and resets (`down` returns it to On).
 5. **Launch the secure version** binds the same data to the parameterised code, so you can confirm a payload no
    longer works.
 6. **Reset lab** rebuilds only that lab's database from its template and rotates every secret. Shop sessions bound
@@ -141,13 +144,14 @@ with, so to change one later run `./nexamart down` first (this removes every lab
 
 `./nexamart test` starts a **separate, disposable copy** of the range: its own Compose project
 (`nexamart-sqli-range-test`), its own internal network (`172.29.163.0/24`), fresh MySQL, PostgreSQL and SQL Server
-databases and its own collaborator. It publishes nothing, and the running range and your academy progress are not
-touched. It runs two suites, so that every test runs exactly once and none is skipped:
+databases and its own collaborator. Before suite 2 it also starts the copy's own shop, academy and gateway on two free
+`127.0.0.1` ports (never 8380/8390), for the gateway's solve-notification tests. The running range and your academy
+progress are not touched. It runs two suites, so that every test runs exactly once and none is skipped:
 
 | Suite | Where | What |
 |---|---|---|
 | 1 | the copy's `tests` container | the shop, the academy and every lab on its own engine (MySQL, PostgreSQL, SQLite, SQL Server), the collaborator and out-of-band labs, isolation and bounded-execution checks |
-| 2 | this computer | the launcher (`up [address]`, refused addresses, `.env` untouched) and the README's image paths: tests marked `host`, which need the repository and the Docker CLI |
+| 2 | this computer | the launcher (`up [address]`, refused addresses, `.env` untouched), the README's image paths, and the solve notification through the copy's real gateway (the `/__solve/` contract and shared files on both origins, the script tag on shop HTML only, an academy restart, solves recorded by the shop or by the academy's timer reaching the event stream with no academy page open, no replay after a reset, 16 open streams and the per-client cap): tests marked `host`, which need the repository and the Docker CLI |
 
 It prints each suite's counts and a `TOTAL` line, removes the copy (containers, network and volumes) and exits non-zero
 if anything failed. Suite 2 needs `python3` with `pytest`, `flask` and `pyyaml` on this computer

@@ -194,9 +194,11 @@ case "$cmd" in
     compose logs -f "$@"
     ;;
   test)
-    # A separate, disposable copy of the range: its own Compose project, network, volumes and SQL Server. Nothing is
-    # published, and the running range and its progress are untouched. Every test runs exactly once: tests marked
-    # `host` (launcher, README) on this computer, every other test inside the copy's test container.
+    # A separate, disposable copy of the range: its own Compose project, network, volumes and SQL Server, so the
+    # running range and its progress are untouched. Every test runs exactly once: tests marked `host` (launcher,
+    # README, the gateway's solve notification) on this computer, every other test inside the copy's test container.
+    # For the gateway tests the copy also runs its own shop, academy and gateway, published on two free 127.0.0.1
+    # ports (never the range's own).
     check_docker
     ensure_env
     export BIND_ADDRESS=127.0.0.1   # the copy publishes nothing; never widen anything it starts
@@ -204,6 +206,11 @@ case "$cmd" in
     TEST_PROJECT="${NEXAMART_TEST_PROJECT:-${PROJECT}-test}"
     export LABNET_SUBNET="${NEXAMART_TEST_SUBNET:-172.29.163.0/24}" EDGE_SUBNET="${NEXAMART_TEST_EDGE_SUBNET:-172.29.164.0/24}"
     export OAST_IP="${NEXAMART_TEST_OAST_IP:-172.29.163.53}"
+    free_port() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
+    NEXAMART_SHOP_PORT="$(free_port)"; NEXAMART_ACADEMY_PORT="$(free_port)"
+    while [ "$NEXAMART_ACADEMY_PORT" = "$NEXAMART_SHOP_PORT" ]; do NEXAMART_ACADEMY_PORT="$(free_port)"; done
+    export NEXAMART_SHOP_PORT NEXAMART_ACADEMY_PORT NEXAMART_TEST_PROJECT="$TEST_PROJECT"
+    export NEXAMART_TEST_SHOP_URL="http://127.0.0.1:$NEXAMART_SHOP_PORT" NEXAMART_TEST_ACADEMY_URL="http://127.0.0.1:$NEXAMART_ACADEMY_PORT"
     iso() { docker compose -p "$TEST_PROJECT" --profile test --profile mssql "$@"; }
     results="$(mktemp -d)"
     trap 'echo "== Removing the test copy"; iso down --volumes --remove-orphans >/dev/null 2>&1 || true; rm -rf "$results"' EXIT
@@ -215,7 +222,9 @@ case "$cmd" in
     echo "== Suite 1/2 — test container: shop, academy, every lab on every engine, collaborator"
     iso run --rm tests python -m pytest -q -p no:cacheprovider -m "not host" tests "$@" 2>&1 | tee "$results/container.log" \
       || status=$?
-    echo "== Suite 2/2 — this computer: launcher and README"
+    echo "== Starting the test copy's shop, academy and gateway on $NEXAMART_TEST_SHOP_URL and $NEXAMART_TEST_ACADEMY_URL"
+    iso up -d --wait --wait-timeout 300 storefront academy gateway || status=$?
+    echo "== Suite 2/2 — this computer: launcher, README, gateway and solve notification"
     if python3 -c 'import pytest, flask, yaml' 2>/dev/null; then
       python3 -m pytest -q -p no:cacheprovider -m host tests "$@" 2>&1 | tee "$results/host.log" || { rc=$?; [ $rc -eq 5 ] || status=$rc; }
     else

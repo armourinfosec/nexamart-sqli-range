@@ -24,7 +24,7 @@
 
 | Service | Image | Role |
 |---|---|---|
-| `gateway` | `nginx:1.27-alpine` | The only container with published ports (`127.0.0.1:8380`, `127.0.0.1:8390`). It forwards requests to `storefront:8000` and `academy:8000`. |
+| `gateway` | `nginx:1.27-alpine` | The only container with published ports (`127.0.0.1:8380`, `127.0.0.1:8390`). It forwards requests to `storefront:8000` and `academy:8000`, sends the shop origin's `/__solve/` to the academy and adds the solve-notification script to the shop's HTML pages. |
 | `storefront` | built from `services/nexamart/Dockerfile` (`nexamart-sqli-range/app:1.0`, build context = repository root) | The NexaMart business application (Flask). |
 | `academy` | same image | The training dashboard, provisioner and out-of-band validator (Flask, one worker plus a background thread). |
 | `oast` | same image | `python -m nexamart.oast.server`: local DNS (53/udp+tcp), HTTP (80), PostgreSQL start-up logger (5432), API (8000). |
@@ -95,7 +95,8 @@ Inside the application image everything sits under `/srv`: the package in `/srv/
    measured time, and report the outcome to `runtime.observe()`. State-based validators run on sign-in
    (`on_session`) and checkout (`on_order`).
 6. **Completion.** A validator that succeeds calls `StateStore.mark_solved()` for the current generation. The lab page
-   polls `/labs/<id>/status.json` every 3 seconds and refreshes.
+   polls `/labs/<id>/status.json` every 3 seconds and redraws its result box and badges in place, and the
+   [solve notification](#solve-notification) announces the solve in the academy and the shop.
 
 ## Vulnerable and secure implementations
 
@@ -175,8 +176,8 @@ secure code path.
 | `oast_secret` | OOB-02 | A logged interaction for the lab contains the instance's reset token |
 | `kb_key_rows` | SQL-01 | A returned cell contains the Helpdesk Sync API key |
 
-Out-of-band validators run in the academy, which polls the collaborator API every 3 seconds and whenever a lab
-page or its status is requested.
+Out-of-band validators run in the academy, which polls the collaborator API every 3 seconds (the solve feed's timer,
+so no academy page needs to be open) and whenever a lab page or its status is requested.
 
 ## Training state
 
@@ -184,6 +185,41 @@ Under Docker the state lives in MySQL schema `nexamart_academy` (see [database-d
 The academy connects as `root`. The shop connects as `storefront_svc`, which has `SELECT, INSERT, UPDATE` on that
 schema so it can read instances and record events and completions. Lab accounts have no access to it. In preview
 mode the state is a SQLite file, `var/academy-state.db`.
+
+## Solve notification
+
+Implements `templates/solve-notification.md`. It announces solves; it never decides them.
+
+* **Feed.** `academy/solve_feed.py`. Every open event stream reads new `solved` rows of `lab_events` (written by
+  `mark_solved()`, whether the shop or the academy recorded the solve) and the `solve:in_app` setting straight from
+  the training state once a second, so it does not matter which process recorded a solve or flipped the switch. On
+  connect a stream replays each lab's latest solve of the last 10 minutes, oldest first, and only while it is still
+  that lab's current generation (a reset drops it); `solved_at` comes from the stored event, so every replay of a
+  solve carries the same value. One academy process also runs the out-of-band labs' collaborator check
+  (`check_oob`) every 3 seconds, so those solves are recorded with no academy page open; it holds an exclusive lock
+  on `solve-timer.lock` in the data directory, and another process takes over if it goes away.
+* **`/__solve/` contract**, served by the academy and, through the gateway, on the shop's origin: `notify.js`,
+  `notify-worker.js` and `notify.css` (the shared files in `academy/solve_notification/`, unchanged,
+  `Cache-Control: max-age=3600`), `GET/POST /__solve/settings` (`{"in_app": bool}`, JSON-only POST: `415` for any
+  other type, `400` without a boolean) and `GET /__solve/events` (Server-Sent Events: `settings`, the replay, then
+  each new solve and switch change, and a `: keepalive` comment every 15 s). `academy_url` uses the host the request
+  came in on, with the academy's published port. These paths skip the academy's session and CSRF hook: no token, no
+  cookie, no CORS headers.
+* **Switch.** `in_app` lives in the training state's `settings` table, so it survives `stop`, `up` and resets; `down`
+  removes the volume and it starts On again.
+* **Gateway.** On both ports, `location ^~ /__solve/` and `location = /__solve/events` proxy to `academy:8000`
+  (host and port only) without buffering; the event stream is capped at 20 open connections per client
+  (`limit_conn`). The shop's server block adds `<script src="/__solve/notify.js" data-surface="app" defer></script>`
+  before the first `</body>` of every HTML response that is not a download (`sub_filter` with a map on
+  `Content-Disposition`). JSON and other responses pass unchanged; the shop's code and headers are untouched. Tests
+  and validators reach the shop directly, never through the gateway.
+* **Capacity.** `notify.js` shares one stream per browser and origin between all tabs through the
+  `notify-worker.js` shared worker. Each open stream still holds one academy thread, so the academy runs 64 threads:
+  at least 16 streams stay open without starving its pages.
+* **Academy pages** load the script in `<head>` (with `data-lab` on a lab's own page) and carry the **On | Off**
+  switch and **Desktop alerts** button on the lab page's Lab environment card and the Progress page.
+* **Preview.** `python3 main.py --preview` puts a small WSGI stand-in for the gateway (`main.py:_gateway`) in front
+  of the shop.
 
 ## Bounded execution
 

@@ -273,3 +273,6 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
   .filter-tools { width: 100%; }
   .filter-tools .input { flex: 1 1 160px; }
 }
+.solve-switch { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.solve-switch .btn { padding: 4px 12px; }
+.solve-switch .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }

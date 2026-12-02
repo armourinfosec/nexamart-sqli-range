@@ -85,6 +85,7 @@ Outside the lab features, the shop is written to avoid introducing unrelated vul
 | Lab binding | HMAC-SHA256 launch tickets with a 300-second expiry. A reset increments the instance generation, which invalidates bound sessions. |
 | Redirects | Post-login `next` only accepts same-site paths. |
 | Headers | `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin` on shop responses. |
+| Solve notification | `/__solve/` has no authentication because it changes nothing but the solve messages. Its only write, the On/Off switch, accepts `application/json` only, which a plain cross-site form cannot send. The script draws in its own shadow root, sets lab titles as text and opens no dialogs. The gateway adds it to the shop's HTML; the shop's code, routes and headers are unchanged, and tests and validators reach the shop directly. |
 
 ## Intentional weaknesses
 

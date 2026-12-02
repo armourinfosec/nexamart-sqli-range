@@ -87,7 +87,8 @@ services:
 
   academy:
     <<: *app
-    command: ["gunicorn", "--workers", "1", "--threads", "16", "--timeout", "300", "--bind", "0.0.0.0:8000", "nexamart.wsgi:academy_app()"]
+    # every open academy or shop page holds one thread for its /__solve/events stream, so allow plenty
+    command: ["gunicorn", "--workers", "1", "--threads", "64", "--timeout", "300", "--graceful-timeout", "5", "--bind", "0.0.0.0:8000", "nexamart.wsgi:academy_app()"]
     environment:
       <<: [*limits, *admin]
     volumes:

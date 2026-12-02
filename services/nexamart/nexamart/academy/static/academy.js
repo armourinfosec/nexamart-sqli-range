@@ -44,13 +44,31 @@
     form.elements.q.addEventListener('input', function (e) { state.q = e.target.value; draw(); });
   }
 
-  // ---- Lab page: reload as soon as the objective is met
+  // ---- Lab page: as soon as the objective is met, turn the result box and badges green in place (no reload)
   var status = document.getElementById('lab-status');
+  var showSolved = function (d) {
+    var box = document.createElement('div');
+    box.className = 'result ok';
+    var strong = document.createElement('strong');
+    strong.textContent = 'Solved!';
+    box.appendChild(strong);
+    box.appendChild(document.createTextNode(' The objective was met in this lab instance.'));
+    var log = document.createElement('div');
+    log.className = 'log';
+    log.style.marginTop = '10px';
+    log.textContent = d.solved_at + ' UTC — ' + d.solved_how;
+    status.replaceChildren(box, log);
+    status.setAttribute('data-solved', '1');
+    var badge = document.querySelector('[data-lab-status-badge]');
+    if (badge) { badge.className = 'badge b-solved'; badge.textContent = 'Solved'; }
+    var on = document.querySelector('[data-lab-solved-on]');
+    if (on && d.first_solved_at) { on.textContent = 'Solved ' + d.first_solved_at + ' UTC'; on.hidden = false; }
+  };
   if (status && status.getAttribute('data-solved') !== '1') {
     var url = status.getAttribute('data-status-url');
     var poll = function () {
       fetch(url, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
-        if (d.solved) { location.reload(); return; }
+        if (d.solved) { showSolved(d); return; }
         setTimeout(poll, 3000);
       }).catch(function () { setTimeout(poll, 6000); });
     };

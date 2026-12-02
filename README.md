@@ -28,6 +28,11 @@ A lab is marked solved only when the application *behaves* as the objective desc
 for the administrator, an order was placed with a staff-only coupon, the database returned hidden rows, or the local
 collaborator received a callback.
 
+When a lab is solved you hear about it at once: a toast and a "Congratulations, you solved the lab!" banner in the
+academy, and the same inside NexaMart behind a **Solve messages On | Off** switch (bottom left of every shop page, and
+on the academy's lab and Progress pages). The switch starts On and is one setting for the whole range. The academy's
+**Desktop alerts** button adds a desktop notification on `http://127.0.0.1`.
+
 ## Quick start
 
 Requirements: Docker Engine with Docker Compose v2, `bash` and `curl`, about 3 GB of free disk, and ports 8380/8390

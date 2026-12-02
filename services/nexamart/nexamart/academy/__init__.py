@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import secrets
 import threading
 import time
@@ -15,7 +16,7 @@ import urllib.request
 from urllib.parse import urlparse
 from pathlib import Path
 
-from flask import Flask, abort, flash, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, flash, jsonify, redirect, render_template, request, session, url_for
 from markupsafe import Markup
 
 from ..config import Settings
@@ -26,9 +27,15 @@ from ..labs.provisioner import Provisioner
 from ..labs.state import StateStore
 from ..storefront import vulnerable
 from . import presentation as view
+from .solve_feed import SolveFeed
 
 log = logging.getLogger("nexamart.academy")
 HERE = Path(__file__).resolve().parent
+# The shared solve-notification files (templates/solve-notification/), copied unchanged and served as /__solve/<name>
+# on both origins (the gateway proxies the shop's /__solve/ here).
+SOLVE_FILES = {"notify.js": "text/javascript; charset=utf-8", "notify-worker.js": "text/javascript; charset=utf-8",
+               "notify.css": "text/css; charset=utf-8"}
+_HOST = re.compile(r"[A-Za-z0-9.-]{1,253}|\[[0-9A-Fa-f:.]{2,45}\]")
 
 
 class OastClient:
@@ -77,7 +84,9 @@ def learner_email() -> str:
     return ""
 
 
-def create_app(settings: Settings, state: StateStore, provisioner: Provisioner, start_threads: bool = True) -> Flask:
+def create_app(settings: Settings, state: StateStore, provisioner: Provisioner, start_threads: bool = True,
+               watch: bool | None = None) -> Flask:
+    """``start_threads`` runs start-up provisioning; ``watch`` (default: the same) runs the solve feed's watcher."""
     app = Flask("nexamart.academy", template_folder=str(HERE / "templates"), static_folder=str(HERE / "static"),
                 static_url_path="/static")
     app.secret_key = state.secret_setting("academy_secret_key")
@@ -100,9 +109,14 @@ def create_app(settings: Settings, state: StateStore, provisioner: Provisioner, 
         if how:
             state.mark_solved(lab.id, int(inst["generation"]), how)
 
+    feed = SolveFeed(state, check_oob, lock_path=settings.data_dir / "solve-timer.lock")
+    app.extensions["academy"]["feed"] = feed
+
     # ------------------------------------------------------------------ hooks
     @app.before_request
     def csrf_protect():
+        if request.path.startswith("/__solve/"):
+            return None  # the solve-notification contract: no session, JSON-only POST (see solve_settings_set)
         if "csrf" not in session:
             session["csrf"] = secrets.token_urlsafe(24)
         if request.method == "POST" and request.form.get("csrf_token") != session.get("csrf"):
@@ -142,6 +156,63 @@ def create_app(settings: Settings, state: StateStore, provisioner: Provisioner, 
     @app.get("/healthz")
     def healthz():
         return {"status": "ok"}
+
+    # ------------------------------------------------------------------ solve notification (/__solve/ contract)
+    # Served here and, through the gateway, on the shop's origin too. It announces solves; it never decides them.
+    academy_port = urlparse(settings.academy_url).port or 80
+
+    def academy_link(lab_id: str) -> str:
+        """The lab's academy page on the address this request came in on (127.0.0.1 or the LAN address)."""
+        host = (request.host or "").strip()
+        host = host[: host.index("]") + 1] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
+        if not _HOST.fullmatch(host):
+            host = urlparse(settings.academy_url).hostname or "127.0.0.1"
+        return f"http://{host}:{academy_port}/labs/{lab_id}"
+
+    def sse(name: str, data: dict) -> str:
+        return f"event: {name}\ndata: {json.dumps(data)}\n\n"
+
+    @app.get("/__solve/<name>")
+    def solve_file(name: str):
+        path = HERE / "solve_notification" / name
+        if name not in SOLVE_FILES or not path.is_file():
+            abort(404)
+        body = path.read_bytes()
+        return Response(body, content_type=SOLVE_FILES[name], headers={"Cache-Control": "max-age=3600"})
+
+    @app.get("/__solve/settings")
+    def solve_settings():
+        return jsonify({"in_app": feed.in_app()})
+
+    @app.post("/__solve/settings")
+    def solve_settings_set():
+        # JSON only: a plain cross-site form cannot send application/json, so it cannot flip the switch.
+        if request.mimetype != "application/json":
+            return Response("send application/json\n", 415, mimetype="text/plain")
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or not isinstance(body.get("in_app"), bool):
+            return Response('{"in_app": true|false}\n', 400, mimetype="text/plain")
+        feed.set_in_app(body["in_app"])
+        return Response(status=204)
+
+    @app.get("/__solve/events")
+    def solve_events():
+        base = academy_link("")  # read now: the stream runs after this request's context is gone
+
+        def stream():
+            for name, data in feed.events():  # reads the shared store; ends when the client goes away
+                if name == "keepalive":
+                    yield ": keepalive\n\n"
+                else:
+                    yield sse(name, {**data, "academy_url": base + data["lab"]} if name == "solved" else data)
+
+        return Response(stream(), mimetype="text/event-stream",
+                        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.route("/__solve/", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+    @app.route("/__solve/<path:rest>", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+    def solve_other(rest: str = ""):
+        abort(404)
 
     @app.get("/")
     def dashboard():
@@ -191,7 +262,9 @@ def create_app(settings: Settings, state: StateStore, provisioner: Provisioner, 
         inst = state.instance(lab.id)
         check_oob(lab, inst)
         inst = state.instance(lab.id) or {}
+        prog = state.progress().get(lab.id) or {}
         return jsonify({"lab": lab.id, "status": inst.get("status", "pending"), "solved": bool(inst.get("solved_at")),
+                        "solved_at": str(inst.get("solved_at") or ""), "first_solved_at": str(prog.get("first_solved_at") or ""),
                         "solved_how": inst.get("solved_how") or "", "generation": inst.get("generation", 0),
                         "events": [{"kind": e["kind"], "message": e["message"], "at": str(e["created_at"])}
                                    for e in state.events(lab.id, 8)]})
@@ -278,16 +351,9 @@ def create_app(settings: Settings, state: StateStore, provisioner: Provisioner, 
             provisioner.provision_all()
         except Exception:
             log.exception("initial provisioning failed")
-        while True:
-            time.sleep(3)
-            try:
-                insts = state.instances()
-                for lab in catalog.LABS:
-                    if lab.category == "oob":
-                        check_oob(lab, insts.get(lab.id))
-            except Exception:
-                log.debug("oob poll failed", exc_info=True)
 
     if start_threads:
         threading.Thread(target=background, daemon=True, name="academy-background").start()
+    if start_threads if watch is None else watch:
+        feed.start()  # records out-of-band solves every 3 s and streams every solve, with no academy page open
     return app

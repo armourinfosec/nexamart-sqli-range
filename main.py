@@ -59,6 +59,26 @@ def _build(data_dir: Path, shop_port: int, academy_port: int, threads: bool = Tr
     return s, state, prov, shop, academy
 
 
+SOLVE_TAG = b'<script src="/__solve/notify.js" data-surface="app" defer></script></body>'
+
+
+def _gateway(shop, academy):
+    """No-Docker stand-in for the nginx gateway's solve notification (services/gateway/nginx.conf): the shop's
+    /__solve/ is answered by the academy, and every HTML page of the shop gets the shared script before </body>."""
+    from werkzeug.wrappers import Response
+
+    def app(environ, start_response):
+        if environ.get("PATH_INFO", "").startswith("/__solve/"):
+            return academy(environ, start_response)
+        resp = Response.from_app(shop, environ)
+        download = "attachment" in resp.headers.get("Content-Disposition", "").lower()
+        if resp.mimetype == "text/html" and not download:
+            resp.set_data(resp.get_data().replace(b"</body>", SOLVE_TAG, 1))
+        return resp(environ, start_response)
+
+    return app
+
+
 def _serve(app, port: int):
     from werkzeug.serving import make_server
 
@@ -76,10 +96,17 @@ def _browser() -> str | None:
 
 
 def screenshot(out: Path) -> int:
+    """Start the shop and the academy in this process, let a headless browser draw the academy's Labs page and save
+    it as a PNG. Headless: no window, so it never takes focus from what the person is doing. The academy keeps a
+    solve-notification event stream open, so the capture is taken once the page has loaded, never "when the network
+    is idle" (it never is), and every step has a time limit well inside a 90-second check."""
+    import logging
+
+    logging.getLogger("werkzeug").setLevel(logging.ERROR)  # no request log on the console during a capture
     data = Path(tempfile.mkdtemp(prefix="nexamart-shot-"))
     shop_port, academy_port = _free_port(), _free_port()
     _, _, _, shop, academy = _build(data, shop_port, academy_port, threads=False)
-    _serve(shop, shop_port)
+    _serve(_gateway(shop, academy), shop_port)
     _serve(academy, academy_port)
     time.sleep(0.5)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -90,11 +117,11 @@ def screenshot(out: Path) -> int:
         profile = tempfile.mkdtemp(prefix="nexamart-chrome-")
         cmd = [browser, "--headless=new", "--disable-gpu", "--no-sandbox", "--hide-scrollbars", "--no-first-run",
                "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",
-               f"--user-data-dir={profile}", "--window-size=1280,800", "--virtual-time-budget=4000",
+               f"--user-data-dir={profile}", "--window-size=1280,800", "--run-all-compositor-stages-before-draw",
                "--blink-settings=preferredColorScheme=1",  # light theme, as in the reference pictures
                f"--screenshot={out}", url]
         try:
-            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90, check=False)
+            subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=40, check=False)
             ok = out.exists() and out.stat().st_size > 1000
         except (subprocess.TimeoutExpired, OSError):
             ok = False
@@ -106,7 +133,8 @@ def screenshot(out: Path) -> int:
             with sync_playwright() as p:
                 b = p.chromium.launch()
                 page = b.new_page(viewport={"width": 1280, "height": 800}, color_scheme="light")
-                page.goto(url, wait_until="networkidle")
+                page.goto(url, wait_until="load", timeout=20000)
+                page.wait_for_timeout(500)
                 page.screenshot(path=str(out))
                 b.close()
             ok = out.exists()
@@ -170,12 +198,21 @@ def self_test(out: Path) -> int:
         vuln = launch("vulnerable")
         page = vuln.get("/support/help", query_string={"q": payload}).get_data(as_text=True)
         solved = bool(state.instance(lab.id)["solved_at"])
+        stream = acad_c.get("/__solve/events", buffered=False)
+        chunks = []
+        for chunk in stream.response:
+            chunks.append(chunk.decode() if isinstance(chunk, bytes) else chunk)
+            if '"lab": "SQL-01"' in "".join(chunks):
+                break
+        stream.close()
+        announced = '"lab": "SQL-01"' in "".join(chunks) and "academy_url" in "".join(chunks)
         t = csrf(acad_c, f"/labs/{lab.id}")
         acad_c.post(f"/labs/{lab.id}/reset", data={"csrf_token": t})
         after = state.instance(lab.id)
         reset_ok = after["solved_at"] is None and after["secrets"]["kb_key"] != key
-        passed = (key in page) and solved and not leaked_secure and not solved_after_secure and reset_ok
-        step("act", passed, (f"lab {lab.id}: injected query returned the hidden key={key in page}, validator marked solved={solved}; "
+        passed = (key in page) and solved and announced and not leaked_secure and not solved_after_secure and reset_ok
+        step("act", passed, (f"lab {lab.id}: injected query returned the hidden key={key in page}, validator marked solved={solved}, "
+                             f"solve announced on /__solve/events={announced}; "
                              f"secure version leaked={leaked_secure}; reset cleared completion and rotated secrets={reset_ok}"))
     except Exception as exc:
         step("act", False, f"error: {exc}")
@@ -185,6 +222,9 @@ def self_test(out: Path) -> int:
         dash = acad_c.get("/").get_data(as_text=True)
         labp = acad_c.get("/labs/SQL-01").get_data(as_text=True)
         home = shop_c.get("/").get_data(as_text=True)
+        from werkzeug.test import Client
+
+        gw_home = Client(_gateway(shop, academy)).get("/").get_data(as_text=True)
         checks = {
             "training warning banner": "Intentionally vulnerable training environment" in dash,
             "progress counter": "labs solved" in dash,
@@ -198,6 +238,10 @@ def self_test(out: Path) -> int:
                               and any(b in pg for b in ("b-not_started", "b-in_progress", "b-solved")))(acad_c.get("/progress").get_data(as_text=True)),
             "shop search, basket and categories": all(x in home for x in ('name="q"', "Basket", "Shop by category")),
             "no training text in the shop": "vulnerab" not in home.lower() and "inject" not in home.lower(),
+            "solve notification": ('src="/__solve/notify.js" data-surface="academy" data-lab="SQL-01"' in labp
+                                   and "data-solve-switch" in labp and "data-solve-desktop" in labp
+                                   and gw_home.rstrip().endswith('data-surface="app" defer></script></body>\n</html>')
+                                   and acad_c.get("/__solve/settings").get_json() == {"in_app": True}),
         }
         missing = [k for k, v in checks.items() if not v]
         step("hud", not missing, "drawn: " + ", ".join(k for k, v in checks.items() if v) + ("" if not missing else f"; missing: {', '.join(missing)}"))
@@ -216,7 +260,7 @@ def preview() -> int:
     data = HERE / "var"
     data.mkdir(exist_ok=True)
     _, _, _, shop, academy = _build(data, 8380, 8390, threads=True)
-    _serve(shop, 8380)
+    _serve(_gateway(shop, academy), 8380)
     _serve(academy, 8390)
     print("NexaMart shop:        http://127.0.0.1:8380")
     print("Security Academy:     http://127.0.0.1:8390")

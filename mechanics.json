@@ -180,6 +180,60 @@
    "group": "shop",
    "value": 24,
    "estimated": true
+  },
+  {
+   "name": "in-app solve messages",
+   "group": "solve notification",
+   "value": "on at start; one range-wide switch kept in the training state",
+   "source": "templates/solve-notification.md"
+  },
+  {
+   "name": "toast on screen",
+   "group": "solve notification",
+   "value": "10 s, at most 4",
+   "source": "notify.js (shared, unchanged)"
+  },
+  {
+   "name": "solve replay window",
+   "group": "solve notification",
+   "value": "600 s; each lab's latest solve, current generation only, oldest first",
+   "source": "templates/solve-notification.md; academy/solve_feed.py"
+  },
+  {
+   "name": "event stream keepalive",
+   "group": "solve notification",
+   "value": "15 s",
+   "source": "templates/solve-notification.md"
+  },
+  {
+   "name": "solve feed poll",
+   "group": "solve notification",
+   "value": "1 s",
+   "source": "design choice; academy/solve_feed.py"
+  },
+  {
+   "name": "out-of-band collaborator check",
+   "group": "solve notification",
+   "value": "3 s, with or without an academy page open",
+   "source": "templates/solve-notification.md; academy/solve_feed.py"
+  },
+  {
+   "name": "academy threads",
+   "group": "solve notification",
+   "value": 64,
+   "source": "design choice; docker-compose.yml (one per open event stream)"
+  },
+  {
+   "name": "open event streams per client",
+   "group": "solve notification",
+   "value": 20,
+   "source": "templates/solve-notification.md; services/gateway/nginx.conf (limit_conn, then 503)"
+  },
+  {
+   "name": "shared script, worker and stylesheet cache",
+   "group": "solve notification",
+   "value": "max-age=3600",
+   "source": "templates/solve-notification.md"
   }
  ]
 }
