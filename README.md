@@ -29,8 +29,10 @@ for the administrator, an order was placed with a staff-only coupon, the databas
 collaborator received a callback.
 
 When a lab is solved you hear about it at once: a toast and a "Congratulations, you solved the lab!" banner in the
-academy, and the same inside NexaMart behind a **Solve messages On | Off** switch (bottom left of every shop page, and
-on the academy's lab and Progress pages). The switch starts On and is one setting for the whole range. The academy's
+academy, and the same inside NexaMart behind a **Solve messages On | Off** switch. The switch starts On and is one
+setting for the whole range. It sits on the academy's lab and Progress pages, and inside NexaMart as a small pill
+(bottom left) on the shop's first launch only: every page of the browser tab that first opens the shop, so you can
+choose right at the start. After that the shop shows no pill, and you flip the switch in the academy. The academy's
 **Desktop alerts** button adds a desktop notification on `http://127.0.0.1`.
 
 ## Quick start

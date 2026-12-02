@@ -21,6 +21,7 @@ or chosen here, and is marked accordingly. `mechanics.json` holds the same value
 | Value | Setting | Source |
 |---|---|---|
 | In-app solve messages | On at start; one range-wide switch, kept in the training state | `templates/solve-notification.md` |
+| Shop's On/Off pill | first launch only: every page of the browser tab that first opens the shop (every launch where storage is blocked) | `templates/solve-notification.md`; `notify.js` (shared, unchanged) |
 | Toast on screen | about 10 s, at most 4 at once | `notify.js` (shared, unchanged) |
 | Solves replayed to a newly opened page | each lab's latest of the last 10 minutes, current generation only, oldest first | `templates/solve-notification.md`; `academy/solve_feed.py` |
 | Stream keepalive | every 15 s | `templates/solve-notification.md` |

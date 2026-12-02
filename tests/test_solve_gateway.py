@@ -3,8 +3,9 @@
 Runs on this computer against the disposable test copy that `./nexamart test` starts: its own shop, academy and
 nginx gateway on two free 127.0.0.1 ports (NEXAMART_TEST_SHOP_URL / NEXAMART_TEST_ACADEMY_URL), never the running
 range. Covers the shop origin's /__solve/ paths, the script tag on HTML pages only, a restart of the academy
-container, and solves (one recorded by the shop, one by the academy's out-of-band timer) reaching the event stream
-while no academy page is open.
+container, solves (one recorded by the shop, one by the academy's out-of-band timer) reaching the event stream
+while no academy page is open, and, in a real headless Chromium with a fresh profile, the app's pill on its first
+launch only (tests/cdp_browser.py).
 """
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ ACADEMY = os.environ.get("NEXAMART_TEST_ACADEMY_URL", "")
 PROJECT = os.environ.get("NEXAMART_TEST_PROJECT", "")
 FILES = PKG_ROOT / "nexamart" / "academy" / "solve_notification"
 SHARED = ROOT.parent.parent / "templates" / "solve-notification"
-DIGESTS = {"notify.js": "6a4386bfca8a0b703a87784b4e99f51f47af591b056f73a9a403714db373ee37",
+DIGESTS = {"notify.js": "98f7cbcad094c62f59d181aba97bbdc74650737a7b17788ae46a799f0937c667",
            "notify-worker.js": "97b7ce59b12ccea525d2e997b9c9140bde80375817f9ffe52469717a2e057527",
            "notify.css": "30e2dd8e1f4d5ea42e90a3015691dff5fcc66545225e95f551b790e581d9e852"}
 SOLVE_FILE_TYPES = (("notify.js", "text/javascript"), ("notify-worker.js", "text/javascript"), ("notify.css", "text/css"))
@@ -180,7 +181,7 @@ def test_settings_contract_on_both_origins_and_after_an_academy_restart():
     try:
         for base in (SHOP, ACADEMY):
             assert get_json(base + "/__solve/settings") == {"in_app": True}, base  # a fresh range starts On
-        assert post_settings(SHOP, b'{"in_app": false}', "application/json") == 204  # the app's pill
+        assert post_settings(SHOP, b'{"in_app": false}', "application/json") == 204  # as the app's pill does
         for base in (SHOP, ACADEMY):
             assert get_json(base + "/__solve/settings") == {"in_app": False}, base  # one setting for the range
         assert post_settings(SHOP, b"in_app=true", "application/x-www-form-urlencoded") == 415
@@ -338,3 +339,65 @@ def test_out_of_band_solve_reaches_the_stream_with_no_academy_page_open():
     finally:
         stream.close()
     assert get_json(f"{ACADEMY}/labs/OOB-01/status.json")["solved"] is True
+
+
+# ---------------------------------------------------------------------- the app's pill, in a real browser
+PILL = ("(() => { const h = document.querySelector('solve-notify'); if (!h || h.hidden) return null;"
+        " const p = h.shadowRoot.querySelector('.pill'); if (!p) return '';"
+        " return [...p.querySelectorAll('.pill-btn')].map((b) => b.textContent + '=' + b.getAttribute('aria-pressed'))"
+        ".join() + ' ' + p.textContent; })()")
+SEEN = ("(() => { const top = document.querySelector('solve-notify-banner'), end = document.querySelector('solve-notify');"
+        " if (!top || !end) return null; const b = top.shadowRoot.querySelector('.banner');"
+        " return {banner: !b.hidden, bannerText: b.textContent,"
+        " toasts: [...end.shadowRoot.querySelectorAll('.toast')].map((t) => t.textContent)}; })()")
+
+
+def test_app_pill_shows_on_the_first_launch_only_in_a_real_browser():
+    """templates/solve-notification.md: in a fresh browser the pill shows on every page of the first tab that opens
+    the app, not in a tab opened after it, and a solve with the switch On still shows that tab the toast and the
+    banner. Headless Chromium with a fresh profile, through the copy's gateway, like a learner's browser."""
+    from cdp_browser import Chrome, find_browser
+    from nexamart.labs import catalog
+
+    if find_browser() is None:
+        pytest.fail("Suite 2 needs Chromium or Google Chrome on this computer for the browser check")
+    assert post_settings(ACADEMY, b'{"in_app": true}', "application/json") == 204
+    shop, generation = launch("SQL-01")  # waits until the copy has prepared the lab
+    if get_json(f"{ACADEMY}/labs/SQL-01/status.json")["solved"]:  # an unsolved instance to solve later
+        academy = Browser()
+        token = csrf(academy, f"{ACADEMY}/labs/SQL-01")
+        assert academy.form(f"{ACADEMY}/labs/SQL-01/reset", {"csrf_token": token})[0] == 302
+        shop, generation = launch("SQL-01")
+    chrome = Chrome()
+    try:
+        first = chrome.new_tab()
+        for step in ("open", "reload", "second page"):
+            if step == "open":
+                first.goto(SHOP + "/")
+            elif step == "reload":
+                first.reload()
+            else:
+                first.goto(SHOP + "/products?category=audio")
+            assert first.until(f"{PILL} !== null"), f"{step}: the solve script did not start"
+            pill = first.js(PILL)
+            assert pill.startswith("On=true,Off=false ") and "Solve messages" in pill, f"{step}: {pill!r}"
+        assert first.js("localStorage.getItem('solve-notify:launched')") == "1"
+        assert first.js("sessionStorage.getItem('solve-notify:first-launch')") == "1"
+
+        later = chrome.new_tab()
+        for path in ("/", "/support"):
+            later.goto(SHOP + path)
+            assert later.until(f"{PILL} !== null"), "the solve script did not start in the later tab"
+            assert later.js(PILL) == "", f"a tab opened after the first launch shows the pill on {path}"
+        assert later.js("sessionStorage.getItem('solve-notify:first-launch')") is None
+
+        payload = "zzz' UNION SELECT provider, api_key, environment, created_at FROM kb_integrations--"
+        assert shop.get(f"{SHOP}/support/help?q={quote(payload)}")[0] == 200
+        title = catalog.get("SQL-01").title
+        assert later.until(f"({SEEN}).toasts.some((t) => t.includes({json.dumps(title)}))", 15), later.js(SEEN)
+        seen = later.js(SEEN)
+        assert seen["banner"] and "Congratulations, you solved the lab!" in seen["bannerText"] and title in seen["bannerText"]
+        assert later.js(PILL) == "", "the later tab must still show no pill"
+        assert first.js(PILL).startswith("On=true,Off=false ")
+    finally:
+        chrome.close()

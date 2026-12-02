@@ -101,8 +101,10 @@ docker compose build --build-arg INSTALL_PGSQL_HTTP=false postgres
    `nexamart_session` cookie, which carries the lab binding.
 4. The lab page polls its status and turns to **Solved** in place once the validator sees the objective met. A toast
    and a banner announce the solve in the academy and, while **Solve messages** is On, inside NexaMart. Flip the
-   switch from the shop's pill (bottom left) or from the academy's lab and Progress pages; it applies to the whole
-   range and survives `stop`, `up` and resets (`down` returns it to On).
+   switch from the academy's lab and Progress pages, or from the shop's pill (bottom left), which shows on the
+   shop's first launch only: every page of the browser tab that first opens the shop (remembered in that browser's
+   storage; where storage is blocked it shows every time). The switch applies to the whole range and survives
+   `stop`, `up` and resets (`down` returns it to On).
 5. **Launch the secure version** binds the same data to the parameterised code, so you can confirm a payload no
    longer works.
 6. **Reset lab** rebuilds only that lab's database from its template and rotates every secret. Shop sessions bound
@@ -151,11 +153,12 @@ progress are not touched. It runs two suites, so that every test runs exactly on
 | Suite | Where | What |
 |---|---|---|
 | 1 | the copy's `tests` container | the shop, the academy and every lab on its own engine (MySQL, PostgreSQL, SQLite, SQL Server), the collaborator and out-of-band labs, isolation and bounded-execution checks |
-| 2 | this computer | the launcher (`up [address]`, refused addresses, `.env` untouched), the README's image paths, and the solve notification through the copy's real gateway (the `/__solve/` contract and shared files on both origins, the script tag on shop HTML only, an academy restart, solves recorded by the shop or by the academy's timer reaching the event stream with no academy page open, no replay after a reset, 16 open streams and the per-client cap): tests marked `host`, which need the repository and the Docker CLI |
+| 2 | this computer | the launcher (`up [address]`, refused addresses, `.env` untouched), the README's image paths, and the solve notification through the copy's real gateway (the `/__solve/` contract and shared files on both origins, the script tag on shop HTML only, an academy restart, solves recorded by the shop or by the academy's timer reaching the event stream with no academy page open, no replay after a reset, 16 open streams and the per-client cap, and the shop's pill on its first launch only in a real headless Chromium with a fresh profile): tests marked `host`, which need the repository, the Docker CLI and Chromium or Google Chrome |
 
 It prints each suite's counts and a `TOTAL` line, removes the copy (containers, network and volumes) and exits non-zero
 if anything failed. Suite 2 needs `python3` with `pytest`, `flask` and `pyyaml` on this computer
-(`python3 -m pip install -r services/nexamart/requirements.txt`). SQL Server needs an x86-64 machine with about 2 GB
+(`python3 -m pip install -r services/nexamart/requirements.txt`), and Chromium or Google Chrome for its browser check.
+SQL Server needs an x86-64 machine with about 2 GB
 of free memory.
 
 `docker compose --profile test run --rm tests` still works for a quick run of suite 1 against the running range's
