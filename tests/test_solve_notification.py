@@ -22,7 +22,7 @@ from conftest import PKG_ROOT, ROOT, csrf, login
 FILES = PKG_ROOT / "nexamart" / "academy" / "solve_notification"
 SHARED = ROOT.parent.parent / "templates" / "solve-notification"  # present in the Pentest-lab checkout only
 # SHA-256 of the shared files in templates/solve-notification/, so the check also holds where that folder is absent.
-DIGESTS = {"notify.js": "98f7cbcad094c62f59d181aba97bbdc74650737a7b17788ae46a799f0937c667",
+DIGESTS = {"notify.js": "018f1ba786dbdccce6cf6cb3b19c01d88e86242e78377171a55fd3aa28f40353",
            "notify-worker.js": "97b7ce59b12ccea525d2e997b9c9140bde80375817f9ffe52469717a2e057527",
            "notify.css": "30e2dd8e1f4d5ea42e90a3015691dff5fcc66545225e95f551b790e581d9e852"}
 SOLVE_FILE_TYPES = (("notify.js", "text/javascript"), ("notify-worker.js", "text/javascript"), ("notify.css", "text/css"))

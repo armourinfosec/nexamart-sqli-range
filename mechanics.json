@@ -190,7 +190,7 @@
   {
    "name": "shop's on/off pill",
    "group": "solve notification",
-   "value": "first launch only: every page of the browser tab that first opens the shop (every launch where storage is blocked)",
+   "value": "first launch only: every page of the browser tab that first opens the shop (every launch where storage is blocked), until On or Off is picked in it; then gone for that tab's other pages and reloads",
    "source": "templates/solve-notification.md; notify.js (shared, unchanged)"
   },
   {

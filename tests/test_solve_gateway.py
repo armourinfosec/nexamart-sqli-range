@@ -5,7 +5,7 @@ nginx gateway on two free 127.0.0.1 ports (NEXAMART_TEST_SHOP_URL / NEXAMART_TES
 range. Covers the shop origin's /__solve/ paths, the script tag on HTML pages only, a restart of the academy
 container, solves (one recorded by the shop, one by the academy's out-of-band timer) reaching the event stream
 while no academy page is open, and, in a real headless Chromium with a fresh profile, the app's pill on its first
-launch only (tests/cdp_browser.py).
+launch only and gone once the learner picks On or Off in it (tests/cdp_browser.py).
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ ACADEMY = os.environ.get("NEXAMART_TEST_ACADEMY_URL", "")
 PROJECT = os.environ.get("NEXAMART_TEST_PROJECT", "")
 FILES = PKG_ROOT / "nexamart" / "academy" / "solve_notification"
 SHARED = ROOT.parent.parent / "templates" / "solve-notification"
-DIGESTS = {"notify.js": "98f7cbcad094c62f59d181aba97bbdc74650737a7b17788ae46a799f0937c667",
+DIGESTS = {"notify.js": "018f1ba786dbdccce6cf6cb3b19c01d88e86242e78377171a55fd3aa28f40353",
            "notify-worker.js": "97b7ce59b12ccea525d2e997b9c9140bde80375817f9ffe52469717a2e057527",
            "notify.css": "30e2dd8e1f4d5ea42e90a3015691dff5fcc66545225e95f551b790e581d9e852"}
 SOLVE_FILE_TYPES = (("notify.js", "text/javascript"), ("notify-worker.js", "text/javascript"), ("notify.css", "text/css"))
@@ -350,24 +350,39 @@ SEEN = ("(() => { const top = document.querySelector('solve-notify-banner'), end
         " if (!top || !end) return null; const b = top.shadowRoot.querySelector('.banner');"
         " return {banner: !b.hidden, bannerText: b.textContent,"
         " toasts: [...end.shadowRoot.querySelectorAll('.toast')].map((t) => t.textContent)}; })()")
+SQL01_PAYLOAD = "zzz' UNION SELECT provider, api_key, environment, created_at FROM kb_integrations--"
+
+
+def click_pill(choice: str) -> str:
+    """The learner's click on On or Off in the app's pill (inside the script's shadow root)."""
+    return ("(() => { const b = [...document.querySelector('solve-notify').shadowRoot.querySelectorAll('.pill-btn')]"
+            f".find((x) => x.textContent === {json.dumps(choice)}); b.click(); return true; }})()")
+
+
+def unsolved_sql01() -> Browser:
+    """A shop session on an unsolved SQL-01 instance (reset first if an earlier test solved it)."""
+    from cdp_browser import find_browser
+
+    if find_browser() is None:
+        pytest.fail("Suite 2 needs Chromium or Google Chrome on this computer for the browser check")
+    shop, _ = launch("SQL-01")  # waits until the copy has prepared the lab
+    if get_json(f"{ACADEMY}/labs/SQL-01/status.json")["solved"]:
+        academy = Browser()
+        token = csrf(academy, f"{ACADEMY}/labs/SQL-01")
+        assert academy.form(f"{ACADEMY}/labs/SQL-01/reset", {"csrf_token": token})[0] == 302
+        shop, _ = launch("SQL-01")
+    return shop
 
 
 def test_app_pill_shows_on_the_first_launch_only_in_a_real_browser():
     """templates/solve-notification.md: in a fresh browser the pill shows on every page of the first tab that opens
     the app, not in a tab opened after it, and a solve with the switch On still shows that tab the toast and the
     banner. Headless Chromium with a fresh profile, through the copy's gateway, like a learner's browser."""
-    from cdp_browser import Chrome, find_browser
+    from cdp_browser import Chrome
     from nexamart.labs import catalog
 
-    if find_browser() is None:
-        pytest.fail("Suite 2 needs Chromium or Google Chrome on this computer for the browser check")
     assert post_settings(ACADEMY, b'{"in_app": true}', "application/json") == 204
-    shop, generation = launch("SQL-01")  # waits until the copy has prepared the lab
-    if get_json(f"{ACADEMY}/labs/SQL-01/status.json")["solved"]:  # an unsolved instance to solve later
-        academy = Browser()
-        token = csrf(academy, f"{ACADEMY}/labs/SQL-01")
-        assert academy.form(f"{ACADEMY}/labs/SQL-01/reset", {"csrf_token": token})[0] == 302
-        shop, generation = launch("SQL-01")
+    shop = unsolved_sql01()
     chrome = Chrome()
     try:
         first = chrome.new_tab()
@@ -391,8 +406,7 @@ def test_app_pill_shows_on_the_first_launch_only_in_a_real_browser():
             assert later.js(PILL) == "", f"a tab opened after the first launch shows the pill on {path}"
         assert later.js("sessionStorage.getItem('solve-notify:first-launch')") is None
 
-        payload = "zzz' UNION SELECT provider, api_key, environment, created_at FROM kb_integrations--"
-        assert shop.get(f"{SHOP}/support/help?q={quote(payload)}")[0] == 200
+        assert shop.get(f"{SHOP}/support/help?q={quote(SQL01_PAYLOAD)}")[0] == 200
         title = catalog.get("SQL-01").title
         assert later.until(f"({SEEN}).toasts.some((t) => t.includes({json.dumps(title)}))", 15), later.js(SEEN)
         seen = later.js(SEEN)
@@ -401,3 +415,78 @@ def test_app_pill_shows_on_the_first_launch_only_in_a_real_browser():
         assert first.js(PILL).startswith("On=true,Off=false ")
     finally:
         chrome.close()
+
+
+def _first_launch_pill(chrome, expected: str):
+    """Open the app in a fresh browser's first tab and wait for its pill to show the switch as ``expected``."""
+    tab = chrome.new_tab()
+    tab.goto(SHOP + "/")
+    assert tab.until(f"({PILL} || '').startsWith({json.dumps(expected + ' ')})"), tab.js(PILL)
+    return tab
+
+
+def _settled(in_app: bool, timeout: float = 10.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if get_json(f"{SHOP}/__solve/settings") == {"in_app": in_app}:
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def test_picking_off_in_the_app_pill_sets_the_switch_and_removes_the_pill_in_a_real_browser():
+    """templates/solve-notification.md: picking Off in the pill sets the switch Off and the pill goes; it stays gone
+    after a reload of that tab and on the tab's other pages. Headless Chromium with a fresh profile."""
+    from cdp_browser import Chrome, find_browser
+
+    if find_browser() is None:
+        pytest.fail("Suite 2 needs Chromium or Google Chrome on this computer for the browser check")
+    assert post_settings(ACADEMY, b'{"in_app": true}', "application/json") == 204
+    chrome = Chrome()
+    try:
+        tab = _first_launch_pill(chrome, "On=true,Off=false")
+        assert tab.js(click_pill("Off"))
+        assert _settled(False), get_json(f"{SHOP}/__solve/settings")
+        assert get_json(f"{ACADEMY}/__solve/settings") == {"in_app": False}
+        assert tab.js(PILL) == "", "the pill must go once Off is picked"
+        assert tab.js("sessionStorage.getItem('solve-notify:first-launch')") is None
+        assert tab.js("localStorage.getItem('solve-notify:launched')") == "1"
+        tab.reload()
+        assert tab.until(f"{PILL} !== null"), "the solve script did not start after the reload"
+        assert tab.js(PILL) == "", "the pill came back after a reload of the tab where Off was picked"
+        tab.goto(SHOP + "/products?category=audio")
+        assert tab.until(f"{PILL} !== null")
+        assert tab.js(PILL) == "", "the pill came back on another page of that tab"
+        assert get_json(f"{SHOP}/__solve/settings") == {"in_app": False}
+    finally:
+        chrome.close()
+        post_settings(ACADEMY, b'{"in_app": true}', "application/json")  # back to the default for later tests
+
+
+def test_picking_on_in_the_app_pill_removes_the_pill_and_a_solve_still_shows_in_a_real_browser():
+    """templates/solve-notification.md: picking On in the pill (here from Off) sets the switch On and the pill goes,
+    and a solve then shows that tab the toast and the banner, with no pill. Another fresh Chromium profile."""
+    from cdp_browser import Chrome
+    from nexamart.labs import catalog
+
+    shop = unsolved_sql01()
+    assert post_settings(ACADEMY, b'{"in_app": false}', "application/json") == 204
+    chrome = Chrome()
+    try:
+        tab = _first_launch_pill(chrome, "On=false,Off=true")
+        assert tab.js(click_pill("On"))
+        assert _settled(True), get_json(f"{SHOP}/__solve/settings")
+        assert tab.js(PILL) == "", "the pill must go once On is picked"
+        tab.reload()
+        assert tab.until(f"{PILL} !== null"), "the solve script did not start after the reload"
+        assert tab.js(PILL) == "", "the pill came back after a reload of the tab where On was picked"
+
+        assert shop.get(f"{SHOP}/support/help?q={quote(SQL01_PAYLOAD)}")[0] == 200
+        title = catalog.get("SQL-01").title
+        assert tab.until(f"({SEEN}).toasts.some((t) => t.includes({json.dumps(title)}))", 15), tab.js(SEEN)
+        seen = tab.js(SEEN)
+        assert seen["banner"] and "Congratulations, you solved the lab!" in seen["bannerText"] and title in seen["bannerText"]
+        assert tab.js(PILL) == "", "a solve must not bring the pill back"
+    finally:
+        chrome.close()
+        post_settings(ACADEMY, b'{"in_app": true}', "application/json")

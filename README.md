@@ -32,8 +32,9 @@ When a lab is solved you hear about it at once: a toast and a "Congratulations, 
 academy, and the same inside NexaMart behind a **Solve messages On | Off** switch. The switch starts On and is one
 setting for the whole range. It sits on the academy's lab and Progress pages, and inside NexaMart as a small pill
 (bottom left) on the shop's first launch only: every page of the browser tab that first opens the shop, so you can
-choose right at the start. After that the shop shows no pill, and you flip the switch in the academy. The academy's
-**Desktop alerts** button adds a desktop notification on `http://127.0.0.1`.
+choose right at the start, until you pick On or Off in it. Picking sets the switch and the pill goes, and it does
+not come back on that tab's other pages or reloads. After that the shop shows no pill, and you flip the switch in
+the academy. The academy's **Desktop alerts** button adds a desktop notification on `http://127.0.0.1`.
 
 ## Quick start
 
