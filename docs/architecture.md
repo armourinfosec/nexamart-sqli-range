@@ -192,8 +192,12 @@ Implements `templates/solve-notification.md`. It announces solves; it never deci
 
 * **Feed.** `academy/solve_feed.py`. Every open event stream reads new `solved` rows of `lab_events` (written by
   `mark_solved()`, whether the shop or the academy recorded the solve) and the `solve:in_app` setting straight from
-  the training state once a second, so it does not matter which process recorded a solve or flipped the switch. On
-  connect a stream replays each lab's latest solve of the last 10 minutes, oldest first, and only while it is still
+  the training state once a second, so it does not matter which process recorded a solve or flipped the switch.
+  Solves and switch changes go out in the order they happened: a switch change also stores
+  `solve:in_app:after_event`, the id of the last event recorded before it, so a read that finds both sends the solves
+  recorded before the change, then the `settings` event, then the rest; where the order cannot be told, the
+  `settings` event goes first. Otherwise a tab that still believes Off would file a solve made just after the switch
+  went On as seen while Off. On connect a stream replays each lab's latest solve of the last 10 minutes, oldest first, and only while it is still
   that lab's current generation (a reset drops it); `solved_at` comes from the stored event, so every replay of a
   solve carries the same value. One academy process also runs the out-of-band labs' collaborator check
   (`check_oob`) every 3 seconds, so those solves are recorded with no academy page open; it holds an exclusive lock

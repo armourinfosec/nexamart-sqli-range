@@ -324,6 +324,71 @@ def test_switch_change_reaches_every_open_stream(env, watched, switch_restored):
         b.close()
 
 
+def _paused_feed(env, in_app: bool):
+    """A stream straight from the feed, paused after its first ``settings`` event. A generator only runs on next(),
+    so whatever the test does now happens between two of the stream's reads of the store."""
+    from nexamart.academy.solve_feed import SolveFeed
+
+    assert env.academy.test_client().post("/__solve/settings", json={"in_app": in_app}).status_code == 204
+    feed = SolveFeed(env.state)
+    feed.poll = 0.05
+    feed.keepalive = 3600       # no comment lines in between
+    feed.recent = lambda up_to: []  # the replay has its own test above; this one is about what comes after it
+    stream = feed.events()
+    assert next(stream) == ("settings", {"in_app": in_app})
+    return stream
+
+
+def test_switch_on_then_a_solve_between_two_reads_reach_the_stream_in_that_order(env, switch_restored):
+    """templates/solve-notification.md, The stream: send settings and solved events in the order they happened.
+    A page that still believes Off would otherwise file a solve made after the learner switched On as seen while
+    Off, and the learner would never hear of it."""
+    inst = env.fresh("SQL-01")
+    stream = _paused_feed(env, False)
+    try:
+        assert env.academy.test_client().post("/__solve/settings", json={"in_app": True}).status_code == 204
+        env.client("SQL-01").get("/support/help", query_string={"q": SQL01_PAYLOAD})  # then the solve
+        assert env.solved("SQL-01")
+        first, second = next(stream), next(stream)
+        assert first == ("settings", {"in_app": True}), (first, second)
+        assert second[0] == "solved" and second[1]["lab"] == "SQL-01", (first, second)
+        assert second[1]["generation"] == int(inst["generation"])
+    finally:
+        stream.close()
+
+
+def test_a_solve_then_a_switch_change_between_two_reads_reach_the_stream_in_that_order(env, switch_restored):
+    """The other order: a solve recorded before a switch change is sent before the settings event."""
+    inst = env.fresh("SQL-01")
+    stream = _paused_feed(env, True)
+    try:
+        env.client("SQL-01").get("/support/help", query_string={"q": SQL01_PAYLOAD})  # the solve, while On
+        assert env.solved("SQL-01")
+        assert env.academy.test_client().post("/__solve/settings", json={"in_app": False}).status_code == 204
+        first, second = next(stream), next(stream)
+        assert first[0] == "solved" and first[1]["lab"] == "SQL-01", (first, second)
+        assert first[1]["generation"] == int(inst["generation"])
+        assert second == ("settings", {"in_app": False}), (first, second)
+    finally:
+        stream.close()
+
+
+def test_a_switch_change_of_unknown_order_is_sent_before_the_solves_read_with_it(env, switch_restored):
+    """Where the order cannot be told (here the switch is written straight into the store, as an older academy
+    process would, with nothing to place it among the solves), the settings event comes first."""
+    env.fresh("SQL-01")
+    stream = _paused_feed(env, True)
+    try:
+        env.client("SQL-01").get("/support/help", query_string={"q": SQL01_PAYLOAD})
+        assert env.solved("SQL-01")
+        env.state.set_setting("solve:in_app", "0")
+        first, second = next(stream), next(stream)
+        assert first == ("settings", {"in_app": False}), (first, second)
+        assert second[0] == "solved" and second[1]["lab"] == "SQL-01", (first, second)
+    finally:
+        stream.close()
+
+
 def test_out_of_band_timer_runs_in_one_process_only(tmp_path, env):
     """Two academies sharing a data directory: one runs the 3-second check, the other takes over when it stops."""
     from nexamart.academy.solve_feed import SolveFeed

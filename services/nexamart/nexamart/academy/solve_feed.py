@@ -30,6 +30,10 @@ KEEPALIVE_SECONDS = 15    # a comment line this often keeps proxies from closing
 POLL_SECONDS = 1.0        # how often each stream reads the shared store for new solves and switch changes
 OOB_CHECK_SECONDS = 3.0   # how often the out-of-band labs' collaborator check runs
 SETTING_KEY = "solve:in_app"
+# Where the last switch change falls among the solves: the id of the last training-state event recorded before it.
+# Event ids only grow, so a stream that finds both a change and new solves since its last look can send them in the
+# order they happened. Without it (a value written straight into the store) the order cannot be told.
+AFTER_KEY = "solve:in_app:after_event"
 _SOLVED = "SELECT e.id, e.lab_id, e.generation, e.created_at FROM lab_events e"
 
 
@@ -61,7 +65,18 @@ class SolveFeed:
         return self.state.setting(SETTING_KEY) != "0"   # starts On: no stored value means On
 
     def set_in_app(self, value: bool) -> None:
+        # Where the change falls first, then the value: a stream that reads in between sees the old value and no
+        # change yet; one that sees the new value also sees where it falls.
+        self.state.set_setting(AFTER_KEY, str(self._last_id()))
         self.state.set_setting(SETTING_KEY, "1" if value else "0")
+
+    def _switch(self) -> tuple[bool, int | None]:
+        """The switch and where its last change falls among the events (None: unknown), in one read."""
+        rows = self.state.db.query("SELECT setting_key, setting_value FROM settings WHERE setting_key IN (%s, %s)",
+                                   (SETTING_KEY, AFTER_KEY))
+        values = {r["setting_key"]: r["setting_value"] for r in rows}
+        after = values.get(AFTER_KEY) or ""
+        return values.get(SETTING_KEY) != "0", int(after) if after.isdigit() else None
 
     # ------------------------------------------------------------------ solves, from the shared store
     def _solve(self, row: dict) -> dict | None:
@@ -86,13 +101,21 @@ class SolveFeed:
         ordered = sorted(latest.values(), key=lambda r: int(r["id"]))
         return [s for s in (self._solve(r) for r in ordered) if s]
 
-    def since(self, last_id: int) -> list[tuple[int, dict]]:
-        rows = self.state.db.query(_SOLVED + " WHERE e.kind = %s AND e.id > %s ORDER BY e.id", ("solved", last_id))
+    def since(self, last_id: int, up_to: int | None = None) -> list[tuple[int, dict]]:
+        if up_to is None:
+            rows = self.state.db.query(_SOLVED + " WHERE e.kind = %s AND e.id > %s ORDER BY e.id", ("solved", last_id))
+        else:
+            rows = self.state.db.query(_SOLVED + " WHERE e.kind = %s AND e.id > %s AND e.id <= %s ORDER BY e.id",
+                                       ("solved", last_id, up_to))
         return [(int(r["id"]), s) for r in rows if (s := self._solve(r))]
 
     def events(self) -> Iterator[tuple[str, dict | None]]:
         """One stream: ("settings", …), the replay, then new solves and switch changes as they reach the store, and
-        ("keepalive", None) after every quiet ``keepalive`` seconds. Runs until the client goes away."""
+        ("keepalive", None) after every quiet ``keepalive`` seconds. Runs until the client goes away.
+
+        Solves and switch changes go out in the order they happened. A read that finds both sends the solves recorded
+        before the change, then the change, then the rest; where the order cannot be told, the change goes first, so
+        a page never files a solve made after the learner switched On as one seen while Off."""
         last = self._last_id()
         in_app = self.in_app()
         yield "settings", {"in_app": in_app}
@@ -101,15 +124,25 @@ class SolveFeed:
         quiet = 0.0
         while not self._stop.is_set():
             time.sleep(self.poll)
+            top = self._last_id()         # every event recorded so far, then the switch: a change seen now came
+            now, after = self._switch()   # after those events or among them, and ``after`` says where
+            changed = now != in_app
+            if not changed:
+                batch, cut = self.since(last, top), top
+            elif after is None:
+                batch, cut = self.since(last, top), last
+            else:
+                batch, cut = self.since(last, max(top, after)), after
             sent = False
-            for row_id, solve in self.since(last):
+            for row_id, solve in batch:
+                if changed and row_id > cut:
+                    changed, in_app, sent = False, now, True
+                    yield "settings", {"in_app": now}
                 last = row_id
                 sent = True
                 yield "solved", solve
-            now = self.in_app()
-            if now != in_app:
-                in_app = now
-                sent = True
+            if changed:
+                in_app, sent = now, True
                 yield "settings", {"in_app": now}
             quiet = 0.0 if sent else quiet + self.poll
             if quiet >= self.keepalive:
