@@ -134,7 +134,7 @@ Expected. Without Docker only the SQLite engine is available locally.
 
 | Symptom | Fix |
 |---|---|
-| `ModuleNotFoundError: flask` or `yaml` | `python3 -m pip install flask pyyaml` (or `pip install -r services/nexamart/requirements.txt`). |
+| `ModuleNotFoundError: flask`, `yaml`, `defusedxml` or `graphql` | `python3 -m pip install -r services/nexamart/requirements.txt`. Without `graphql-core`, `/graphql` answers 503 and the GraphQL tests fail. |
 | Address already in use | Stop the other process on 8380/8390. Preview mode uses fixed ports. |
 | Only SQL-01 can be launched | Expected. The other engines exist only in the Docker environment. |
 | Stale data | Stop the process and delete `app/var/`. |

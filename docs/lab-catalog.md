@@ -1,20 +1,21 @@
 # Lab catalogue
 
-40 labs: 37 run by default and 3 need the optional SQL Server profile. 17 of them are API labs (9 REST, 8 SOAP),
+48 labs: 43 run by default and 5 need the optional SQL Server profile. 25 of them are API labs (9 REST, 8 SOAP,
+8 GraphQL),
 taught through the shop's own APIs; see [API labs](#api-labs).
 
 | Level | Count | Typical shape |
 |---|---|---|
-| Beginner | 13 | One injection point, visible results or errors, basic techniques |
-| Intermediate | 15 | Several parameters, sign-in required, blind techniques, data extraction |
-| Advanced | 12 | Second-order, multi-step workflows, little or no feedback, engine-specific behaviour |
+| Beginner | 15 | One injection point, visible results or errors, basic techniques |
+| Intermediate | 18 | Several parameters, sign-in required, blind techniques, data extraction |
+| Advanced | 15 | Second-order, multi-step workflows, little or no feedback, engine-specific behaviour |
 
 | Engine | Labs |
 |---|---|
-| MySQL 8.4 | 25 |
-| PostgreSQL 16 | 9 |
-| SQLite 3 | 3 |
-| SQL Server 2022 (optional) | 3 |
+| MySQL 8.4 | 28 |
+| PostgreSQL 16 | 11 |
+| SQLite 3 | 4 |
+| SQL Server 2022 (optional) | 5 |
 
 The source of truth is `labs/<lab-id>/lab-manifest.yaml`, one folder per lab (the folder name is the lab id). Each lab page in the academy shows the scenario, prerequisites,
 learning objectives, progressive hints and a full, step-by-step **solution walkthrough** with working payloads, with
@@ -64,6 +65,14 @@ instance values such as the collaborator domain or marker string filled in. The 
 | SOAP-06 | Availability checks past the XML filter | SOAP API · Boolean blind | Intermediate | PostgreSQL | `InventoryService` `CheckAvailability` · `sku` | A session exists for `administrator` |
 | SOAP-07 | WS-Security nonce replay check | SOAP API · Time-based | Advanced | MySQL | `ReplenishmentService` (any operation) · `wsse:Nonce` | The injected statement ran ≥ threshold |
 | SOAP-08 | Carrier tracking in an extension namespace | SOAP API · Out-of-band | Advanced | PostgreSQL | `ReplenishmentService` `ConfirmShipment` · `ext:trackingRef` | The collaborator received the instance's reset token |
+| GQL-01 | A promotion field the client never asks for | GraphQL API · WHERE | Beginner | MySQL | `POST /graphql` `applyPromotion` · `code` | An order was placed with an internal coupon |
+| GQL-02 | Deals widget GET queries | GraphQL API · UNION | Beginner | SQLite | `GET /graphql` `deals` · `tag` (URL variables) | The query returned an all-NULL row |
+| GQL-03 | Username availability with aliases | GraphQL API · Boolean blind | Intermediate | MySQL | `POST /graphql` `usernameAvailable` · `username` (aliases) | A session exists for `administrator` |
+| GQL-04 | Brand filter on a nested field | GraphQL API · WHERE | Intermediate | PostgreSQL | `POST /graphql` `category { products(brand:) }` · `brand` | The API returned at least one product with `is_released = 0` |
+| GQL-05 | Profile names and deliveries | GraphQL API · Second-order | Intermediate | MySQL | `POST /graphql` `updateProfile` → `me { deliveries }` · `lastName` | Orders of at least five other customers were returned |
+| GQL-06 | Order history since a date | GraphQL API · Time-based | Advanced | SQL Server ¹ | `POST /graphql` `me { orders(placedAfter:) }` · `DateTime` scalar | The injected statement ran ≥ threshold |
+| GQL-07 | Stock audit with introspection off | GraphQL API · Error-based | Advanced | PostgreSQL | `POST /graphql` `stockAudit` · `warehouse` | A GraphQL error disclosed the random lab account name |
+| GQL-08 | Product search filter as JSON | GraphQL API · UNION | Advanced | SQL Server ¹ | `POST /graphql` `productSearch` · `filter.brand.like` (JSON) | A session exists for `administrator` |
 
 ¹ Optional: set `COMPOSE_PROFILES=mssql` in `.env`, then `./nexamart up`.
 
@@ -197,6 +206,27 @@ references and CDATA sections work.
 | SOAP-06 | Boolean blind | Take over the administrator. | Character references (`&#x27;`) and CDATA get past a filter on the raw XML text. |
 | SOAP-07 | Time-based | Make the replay check take the threshold. | The WS-Security header itself: a base64 `wsse:Nonce`. |
 | SOAP-08 | Out-of-band | Send the reset token to the collaborator. | XML namespaces: `ext:trackingRef` is read only in its extension namespace. |
+
+### GraphQL: NexaMart Next
+
+`/graphql` is the backend of NexaMart Next, the shop's new web client (beta) at `/next`, with a query explorer at
+`/next/explorer`. Way in from the shop: **NexaMart Next (beta)** (footer). POST `application/json` (`query`,
+`variables`, `operationName`), or GET with the same as URL parameters for queries (mutations need POST). The shop
+sign-in (session cookie) identifies the customer for `me` and the mutations. Introspection is on, except in GQL-07,
+whose scenario has it switched off; field suggestions ("Did you mean…?") stay on. Requests that check usernames
+are limited to ten a minute per browser session, counted per HTTP request. Database errors come back as
+`Internal error (reference …)`, with the engine's message only in GQL-07.
+
+| ID | Technique | Objective | The API-only skill |
+|---|---|---|---|
+| GQL-01 | WHERE | Place an order with a staff-only coupon. | Introspection lists a mutation the client never calls. |
+| GQL-02 | UNION | Return an all-NULL row. | A GraphQL query and its variables sent over GET, URL-encoded. |
+| GQL-03 | Boolean blind | Take over the administrator. | Aliases put 20 questions in one request, past a per-request rate limit. |
+| GQL-04 | WHERE | List unreleased products. | An argument on a nested field (`Category.products(brand:)`), not on the root query. |
+| GQL-05 | Second-order | Return orders of five other customers. | A mutation with an input object stores the payload; a field resolver runs it. |
+| GQL-06 | Time-based | Make the order-history query take the threshold. | A custom `DateTime` scalar that checks only the start of its value. |
+| GQL-07 | Error-based | Make an error disclose the database account. | Recovering the schema from field suggestions with introspection off. |
+| GQL-08 | UNION | Take over the administrator. | A `JSON`-typed argument takes an object (`{"like": …}`) where the client sends a string. |
 
 ## Engine differences at a glance
 

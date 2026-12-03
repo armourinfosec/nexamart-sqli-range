@@ -66,7 +66,7 @@ Inside the application image everything sits under `/srv`: the package in `/srv/
 | `services/nexamart/nexamart/storefront/` | The shop: request context, views, templates, procedural product art. |
 | `services/nexamart/nexamart/storefront/repositories/` | **Secure** parameterised queries, used everywhere by default. |
 | `services/nexamart/nexamart/storefront/vulnerable/` | **Intentionally vulnerable** queries, registered with `@vulnerability(...)`. |
-| `services/nexamart/nexamart/storefront/api/` | The shop's APIs, served on the shop's port: the mobile REST API (`rest.py`, `/api/v1`, `/api/v2`, OpenAPI documents in `openapi.py`, `/api/docs/`), the supplier SOAP services (`soap.py`, `/soap/<service>`, WSDLs in `wsdl.py`), helpers for API keys and JSON errors (`__init__.py`) and the pages that lead to them (`pages.py`: `/developers`, `/suppliers`). |
+| `services/nexamart/nexamart/storefront/api/` | The shop's APIs, served on the shop's port: the mobile REST API (`rest.py`, `/api/v1`, `/api/v2`, OpenAPI documents in `openapi.py`, `/api/docs/`), the supplier SOAP services (`soap.py`, `/soap/<service>`, WSDLs in `wsdl.py`), the GraphQL backend of the NexaMart Next web client (`gql.py`, `/graphql`), helpers for API keys and JSON errors (`__init__.py`) and the pages that lead to them (`pages.py`: `/developers`, `/suppliers`, `/next`, `/next/explorer`). |
 | `services/nexamart/nexamart/academy/` | Dashboard, lab pages, collaborator viewer, environment page, background provisioning and out-of-band polling. |
 | `services/nexamart/nexamart/oast/server.py` | The collaborator (standard library only). |
 | `services/nexamart/nexamart/wsgi.py` | Gunicorn entry points `storefront_app()` and `academy_app()`. |
@@ -74,7 +74,7 @@ Inside the application image everything sits under `/srv`: the package in `/srv/
 
 ## The shop's APIs
 
-The API labs (`category` `rest-api` or `soap-api`; the technique taught is the manifest's `technique`) run through APIs that are
+The API labs (`category` `rest-api`, `soap-api` or `graphql-api`; the technique taught is the manifest's `technique`) run through APIs that are
 part of the shop itself. They are ordinary Flask routes of the storefront, so the gateway's `location /` on the
 shop's port serves them; there is no extra port or container.
 
@@ -94,10 +94,19 @@ shop's port serves them; there is no extra port or container.
   are SOAP faults (Client/Server, or Sender/Receiver in 1.2), with the database message in `detail` only while a lab
   with detailed errors is bound. `ConfirmShipment` reads `ext:trackingRef` only in the extension namespace and
   processes it in a background thread after the response, like the order export.
+- **GraphQL** (`storefront/api/gql.py`, graphql-core): `/graphql` takes POST `application/json` (`query`, `variables`,
+  `operationName`; anything else gets 415) and GET with the same as URL parameters for queries only (mutations get
+  405). Parse and validation errors get 400, everything else 200 with `data` and `errors`. The schema (SDL in
+  `gql.py`) has the custom scalars `DateTime` and `JSON`; the shop session identifies the customer for `me`,
+  `updateProfile` and `applyPromotion` (which puts the promotion in the basket's session). Introspection is on, except
+  while GQL-07 is bound (`NoSchemaIntrospectionCustomRule`); suggestions stay on. Requests that contain
+  `usernameAvailable` are limited to ten a minute per lab, browser session and address, counted per HTTP request.
+  Database errors become `Internal error (reference …)`, with the engine message only while a lab with detailed
+  errors is bound. The client at `/next` (`static/js/next.js`) sends its deals query over GET.
 - API paths (`/api/`, `/soap/`, `/graphql`) skip the page form CSRF token and the page-only hooks (visitor greeting,
   campaign attribution), and get JSON answers for 400, 403, 404, 405, 413 and 500, and for database errors (the engine
   message only in `detail`, and only while a lab with detailed errors is bound).
-- Each API lab is one registered vulnerable function (`vulnerable/api_rest.py`, `api_soap.py`) with a parameterised twin
+- Each API lab is one registered vulnerable function (`vulnerable/api_rest.py`, `api_soap.py`, `api_graphql.py`) with a parameterised twin
   (`repositories/api.py`), dispatched through `ctx.vuln(feature)` like every page. The validators are the existing
   ones. An API lab whose technique is `oob` counts as out-of-band (`Lab.is_oob`) for the collaborator timer and panel.
 

@@ -36,6 +36,8 @@ CATEGORIES = {
                  "cursors, batches and method overrides."),
     "soap-api": ("SQL injection through the SOAP service", "The supplier inventory sync service: WSDL, SOAPAction, "
                  "SOAP 1.2, complex types, character references, WS-Security, namespaces and faults."),
+    "graphql-api": ("SQL injection through GraphQL", "The NexaMart Next web client's GraphQL backend: introspection, "
+                    "GET queries, aliases, nested arguments, mutations, custom scalars, suggestions and JSON variables."),
 }
 API_CATEGORIES = {"rest-api": "rest", "soap-api": "soap", "graphql-api": "graphql"}
 API_NAMES = {"rest": "REST", "soap": "SOAP", "graphql": "GraphQL"}

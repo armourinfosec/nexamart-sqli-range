@@ -173,7 +173,8 @@ python3 -m pytest -q tests
 
 ## Preview without Docker
 
-For a quick look (SQLite lab only), with Python 3.11+, Flask and PyYAML installed:
+For a quick look (SQLite lab only), with Python 3.11+ and the packages in
+`services/nexamart/requirements.txt` installed (`python3 -m pip install -r services/nexamart/requirements.txt`):
 
 ```bash
 python3 main.py --preview

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}NexaMart Next (beta) — NexaMart{% endblock %}
+{% block content %}
+<div class="dev next" style="max-width:1040px;margin:0 auto">
+<div class="crumbs"><a href="{{ url_for('shop.home') }}">Home</a> › NexaMart Next (beta)</div>
+<div class="toolbar">
+  <div><h1 style="margin:0">NexaMart Next <span class="badge-beta">beta</span></h1>
+  <p class="muted" style="margin:4px 0 0">Our new, faster web shop. It runs on the same account and basket as the classic site. <a href="{{ url_for('developers.next_explorer') }}">Query explorer</a> for developers.</p></div>
+</div>
+<div class="two">
+  <section class="card pad">
+    <div class="panel-title"><h2>Today's deals</h2>
+      <select id="deal-tag" aria-label="Deals category">{% for c in nav_categories %}<option value="{{ c.slug }}">{{ c.name }}</option>{% endfor %}</select></div>
+    <div id="deals" class="muted">Loading…</div>
+  </section>
+  <section class="card pad">
+    <h2 style="margin-top:0">Find a product</h2>
+    <form id="search" class="row2">
+      <div class="field"><label>Brand</label><input name="brand" placeholder="Aurevo"></div>
+      <div class="field"><label>Max price</label><input name="maxPrice" type="number" min="1" placeholder="300"></div>
+      <button class="btn primary" type="submit">Search</button>
+    </form>
+    <div id="results"></div>
+  </section>
+</div>
+<section class="card pad" style="margin-top:18px">
+  <div class="panel-title"><h2>Browse</h2>
+    <select id="browse-cat" aria-label="Category">{% for c in nav_categories %}<option value="{{ c.slug }}">{{ c.name }}</option>{% endfor %}</select>
+    <input id="browse-brand" placeholder="Brand (optional)" aria-label="Brand"></div>
+  <div id="browse"></div>
+</section>
+<section class="card pad" style="margin-top:18px" id="account">
+  <h2 style="margin-top:0">Your account</h2>
+  {% if current_user %}
+  <div class="two">
+    <div><h3>Recent orders</h3><div id="orders" class="muted">Loading…</div>
+         <h3>Deliveries to you</h3><div id="deliveries" class="muted">Loading…</div></div>
+    <form id="profile"><h3>Profile</h3>
+      <div class="field"><label>First name</label><input name="firstName" value="{{ current_user.first_name }}"></div>
+      <div class="field"><label>Last name</label><input name="lastName" value="{{ current_user.last_name }}"></div>
+      <button class="btn" type="submit">Save</button> <span id="profile-msg" class="small muted"></span></form>
+  </div>
+  {% else %}
+  <p class="muted"><a href="{{ url_for('account.login', next='/next') }}">Sign in</a> to see your orders here, or create an account:</p>
+  <form id="signup-check" class="row2" style="max-width:520px">
+    <div class="field"><label>Choose a username</label><input name="username" placeholder="jane.doe"></div>
+    <button class="btn" type="submit">Check</button>
+  </form>
+  <p id="signup-msg" class="small"></p>
+  {% endif %}
+</section>
+</div>
+<script src="{{ url_for('static', filename='js/next.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Query explorer — NexaMart Next{% endblock %}
+{% block content %}
+<div class="dev" style="max-width:1040px;margin:0 auto">
+<div class="crumbs"><a href="{{ url_for('developers.next_client') }}">NexaMart Next</a> › Query explorer</div>
+<h1>Query explorer</h1>
+<p class="muted">Run GraphQL queries against <span class="mono">/graphql</span> as the signed-in customer. The schema is available by introspection.</p>
+<form id="explorer" class="two">
+  <div><div class="field"><label>Query</label><textarea name="query" rows="14" class="mono" style="width:100%">{ categories { slug name } }</textarea></div>
+       <div class="field"><label>Variables (JSON)</label><textarea name="variables" rows="4" class="mono" style="width:100%">{}</textarea></div>
+       <button class="btn primary" type="submit">Run</button></div>
+  <div><label>Result</label><pre id="explorer-out" style="min-height:300px"></pre></div>
+</form>
+</div>
+<script src="{{ url_for('static', filename='js/next.js') }}" defer></script>
+{% endblock %}

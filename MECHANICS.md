@@ -35,11 +35,13 @@ or chosen here, and is marked accordingly. `mechanics.json` holds the same value
 
 | Value | Setting | Source |
 |---|---|---|
-| Labs | 40 (37 default + 3 optional SQL Server; 17 of them API labs: 9 REST, 8 SOAP) | `labs/*/lab-manifest.yaml` |
-| Beginner / Intermediate / Advanced | 7 / 9 / 7 | `labs/*/lab-manifest.yaml` |
-| Categories | WHERE, UNION, error, Boolean blind, time-based, out-of-band, second-order, engine-specific | request §4 |
+| Labs | 48 (43 default + 5 optional SQL Server; 25 of them API labs: 9 REST, 8 SOAP, 8 GraphQL) | `labs/*/lab-manifest.yaml` |
+| Beginner / Intermediate / Advanced | 15 / 18 / 15 | `labs/*/lab-manifest.yaml` |
+| Categories | WHERE, UNION, error, Boolean blind, time-based, out-of-band, second-order, engine-specific; then REST API, SOAP API, GraphQL API (each API lab also names one of the first eight as its technique) | request §4; `templates/api-labs.md` |
 | Engines | MySQL 8.4, PostgreSQL 16, SQLite 3, SQL Server 2022 (optional) | request §4.8 |
 | Hints per lab | 2–4, revealed one at a time | `labs/*/lab-manifest.yaml` |
+| GraphQL username checks | 10 requests a minute per browser session, counted per HTTP request (aliases are not counted) | GQL-03 scenario; `storefront/api/gql.py` |
+| REST batch | up to 100 GET items under `/api/v2/`, no nesting | REST-08 scenario; `storefront/api/rest.py` |
 
 ## Safety bounds (configurable through environment variables)
 

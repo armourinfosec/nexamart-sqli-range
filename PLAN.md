@@ -73,14 +73,14 @@ existing labs' spread (16 / 4 / 1 / 2).
 
 | ID | Title | Level | Technique | Engine | API-only skill | Entry and injection point | Completed when (validator) |
 |---|---|---|---|---|---|---|---|
-| GQL-01 | A promotion field the client never asks for | Beginner | where | MySQL | introspection to find hidden fields | `promotion(code:)` | an order placed with an internal coupon (`internal_coupon_order`) |
+| GQL-01 | A promotion field the client never asks for | Beginner | where | MySQL | introspection to find hidden fields | `applyPromotion(code:)` (and `promotion(code:)`), then checkout | an order placed with an internal coupon (`internal_coupon_order`) |
 | GQL-02 | Deals widget GET queries | Beginner | union | SQLite | GET queries (query and variables in the URL) | `GET /graphql?query=…&variables=…`, `deals(tag:)` | an all-NULL row returned (`null_row`) |
 | GQL-03 | Username availability with aliases | Intermediate | blind | MySQL | aliases (many attempts in one request) | `usernameAvailable(username:)` | signed in as administrator with the extracted reset token (`admin_session`) |
 | GQL-04 | Brand filter on a nested field | Intermediate | where | PostgreSQL | arguments on nested fields and resolvers | `category(slug:) { products(brand:) }` | unreleased products returned (`unreleased_rows`) |
 | GQL-05 | Profile names and deliveries | Intermediate | second | MySQL | mutations with input objects | `updateProfile(input: {lastName})`, then `me { deliveries }` | orders of 5+ other customers returned (`multi_customer_rows`) |
 | GQL-06 | Order history since a date | Advanced | time | SQL Server | custom scalars (`DateTime`) | `me { orders(placedAfter:) }` | an injected statement ran past the time threshold (`slow_statement`) |
 | GQL-07 | Stock audit with introspection off | Advanced | error | PostgreSQL | field suggestions ("Did you mean…?") when introspection is off | `stockAudit(warehouse:)` | a database error disclosed the service account (`error_discloses_db_user`) |
-| GQL-08 | Product search filter as JSON | Advanced | union | SQL Server | variables with JSON types (an object where a string was expected) | `productSearch(filter: JSON)`, `{"price": {"op": …, "value": …}}` | signed in as administrator with the extracted reset token (`admin_session`) |
+| GQL-08 | Product search filter as JSON | Advanced | union | SQL Server | variables with JSON types (an object where a string was expected) | `productSearch(filter: JSON)`, `{"brand": {"like": …}}` | signed in as administrator with the extracted reset token (`admin_session`) |
 
 ## Checks against the spec
 

@@ -159,3 +159,82 @@ def store_and_product(db: Database, store_code: str, sku: str) -> bool:
     row = db.one("SELECT COUNT(*) AS n FROM stores s, products p WHERE s.code = %s AND p.sku = %s",
                  (store_code, sku))
     return bool(int((row or {}).get("n") or 0))
+
+
+# ---------------------------------------------------------------------- GraphQL (the NexaMart Next web client)
+COUPON_COLS = "c.id, c.code, c.description, c.discount_type, c.discount_value, c.min_order_total, c.is_internal"
+
+
+def promotion(db: Database, code: str) -> dict | None:
+    return db.one(f"SELECT {COUPON_COLS} FROM coupons c WHERE c.code = %s AND c.is_active = 1 AND c.is_internal = 0",
+                  ((code or "").strip().upper(),))
+
+
+def deals(db: Database, tag: str) -> list[dict]:
+    return db.query("SELECT p.sku, p.name, p.price FROM products p JOIN categories c ON c.id = p.category_id "
+                    "WHERE p.is_released = 1 AND p.compare_at_price IS NOT NULL AND c.slug = %s ORDER BY p.price "
+                    + db.limit(12), (tag,))
+
+
+def username_taken(db: Database, username: str) -> bool:
+    row = db.one("SELECT COUNT(*) AS n FROM users WHERE username = %s", (username,))
+    return bool(int((row or {}).get("n") or 0))
+
+
+def category_by_slug(db: Database, slug: str) -> dict | None:
+    return db.one("SELECT c.id, c.slug, c.name FROM categories c WHERE c.slug = %s", (slug,))
+
+
+def category_products(db: Database, category_id: int, brand: str | None) -> list[dict]:
+    sql = ("SELECT p.id, p.sku, p.name, p.brand, p.price FROM products p WHERE p.category_id = %s "
+           "AND p.is_released = 1")
+    params: list = [int(category_id)]
+    if brand is not None:
+        sql += " AND p.brand = %s"
+        params.append(brand)
+    return db.query(sql + " ORDER BY p.name", params)
+
+
+def update_profile(db: Database, user_id: int, values: dict, now) -> None:
+    cols = {"firstName": "first_name", "lastName": "last_name", "phone": "phone"}
+    sets = [(cols[k], v) for k, v in values.items() if k in cols]
+    if not sets:
+        return
+    db.execute("UPDATE users SET " + ", ".join(f"{c} = %s" for c, _ in sets) + ", updated_at = %s WHERE id = %s",
+               [v for _, v in sets] + [now, int(user_id)])
+
+
+def deliveries(db: Database, first_name: str, last_name: str) -> list[dict]:
+    return db.query("SELECT o.order_number, o.ship_name, o.ship_city, o.status FROM orders o WHERE o.ship_name = %s "
+                    "ORDER BY o.placed_at DESC " + db.limit(50), (f"{first_name} {last_name}",))
+
+
+def orders_since(db: Database, user_id: int, placed_after) -> list[dict]:
+    sql = "SELECT o.order_number, o.status, o.placed_at, o.grand_total FROM orders o WHERE o.user_id = %s"
+    params: list = [int(user_id)]
+    if placed_after is not None:
+        sql += " AND o.placed_at >= %s"
+        params.append(placed_after)
+    return db.query(sql + " ORDER BY o.placed_at DESC", params)
+
+
+def stock_audit(db: Database, warehouse: str) -> list[dict]:
+    return db.query("SELECT s.code AS warehouse, p.sku, i.quantity FROM inventory i JOIN stores s ON s.id = i.store_id "
+                    "JOIN products p ON p.id = i.product_id WHERE s.kind = 'distribution' AND s.code = %s "
+                    "ORDER BY p.sku " + db.limit(100), (warehouse,))
+
+
+def filtered_product_search(db: Database, brand, max_price) -> list[dict]:
+    """productSearch: brand is a name, or {"like": pattern}; maxPrice a number. Everything bound."""
+    sql = "SELECT p.id, p.sku, p.name, p.price FROM products p WHERE p.is_released = 1"
+    params: list = []
+    if isinstance(brand, str):
+        sql += " AND p.brand = %s"
+        params.append(brand)
+    elif isinstance(brand, dict) and isinstance(brand.get("like"), str):
+        sql += " AND p.brand LIKE %s"
+        params.append(brand["like"])
+    if max_price is not None:
+        sql += " AND p.price <= %s"
+        params.append(max_price)
+    return db.query(sql + " ORDER BY p.price, p.id " + db.limit(24), params)

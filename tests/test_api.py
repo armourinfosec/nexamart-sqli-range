@@ -253,3 +253,109 @@ def test_ws_security_is_required_and_nonces_are_single_use(env):
     assert b"<rep:trackingSubscribed>false</rep:trackingSubscribed>" in r.data  # only read in the extension namespace
     r = _soap(c, "ReplenishmentService", "ConfirmShipment", shipment.format(ref="<ext:trackingRef>1Z9</ext:trackingRef>"), tok())
     assert b"<rep:trackingSubscribed>true</rep:trackingSubscribed>" in r.data
+
+
+# ---------------------------------------------------------------------- GraphQL (NexaMart Next)
+def _gql(c, query: str, variables: dict | None = None):
+    return c.post("/graphql", json={"query": query, **({"variables": variables} if variables is not None else {})})
+
+
+def test_graphql_schema_is_open_to_introspection_except_where_a_lab_switches_it_off(env):
+    c = _client(env, "GQL-02")
+    r = _gql(c, "{ __schema { queryType { fields { name } } mutationType { fields { name } } } }")
+    assert r.status_code == 200
+    schema = r.get_json()["data"]["__schema"]
+    queries = {f["name"] for f in schema["queryType"]["fields"]}
+    assert {"products", "deals", "productSearch", "usernameAvailable", "promotion", "stockAudit", "me"} <= queries
+    assert {f["name"] for f in schema["mutationType"]["fields"]} == {"updateProfile", "applyPromotion"}
+    kinds = _gql(c, '{ __type(name: "DateTime") { kind } j: __type(name: "JSON") { kind } }').get_json()["data"]
+    assert kinds == {"__type": {"kind": "SCALAR"}, "j": {"kind": "SCALAR"}}
+    off = _client(env, "GQL-07")  # this lab's scenario: introspection off, suggestions still on
+    r = _gql(off, "{ __schema { queryType { name } } }")
+    assert r.status_code == 400 and "introspection has been disabled" in r.get_json()["errors"][0]["message"]
+    assert "Did you mean 'stockAudit'?" in _gql(off, "{ stockaudit }").get_json()["errors"][0]["message"]
+
+
+def test_graphql_over_get_is_for_queries_only_and_post_must_be_json(env):
+    c = _client(env, "GQL-02")
+    r = c.get("/graphql", query_string={"query": "query($t: String!) { deals(tag: $t) { sku name price } }",
+                                        "variables": '{"t": "audio"}'})
+    assert r.status_code == 200 and r.is_json and isinstance(r.get_json()["data"]["deals"], list)
+    r = c.get("/graphql", query_string={"query": 'mutation { applyPromotion(code: "WELCOME10") { code } }'})
+    assert r.status_code == 405 and r.get_json()["errors"][0]["message"] == "Mutations need POST."
+    assert c.get("/graphql", query_string={"query": "{ products { sku } }", "variables": "{"}).status_code == 400
+    r = c.post("/graphql", data="query={ products { sku } }", content_type="application/x-www-form-urlencoded")
+    assert r.status_code == 415 and r.is_json
+    r = _gql(c, "{ products { sku ")
+    assert r.status_code == 400 and "Syntax Error" in r.get_json()["errors"][0]["message"]
+    r = _gql(c, "{ products { password } }")
+    assert r.status_code == 400 and "Cannot query field 'password'" in r.get_json()["errors"][0]["message"]
+    r = _gql(c, "{ me { username } }")
+    assert r.status_code == 200 and r.get_json()["data"] == {"me": None}
+
+
+def test_graphql_username_checks_are_limited_per_http_request_not_per_alias(env):
+    c = _client(env, "GQL-02")
+    r = _gql(c, '{ a: usernameAvailable(username: "administrator") b: usernameAvailable(username: "nosuchuser") }')
+    assert r.get_json()["data"] == {"a": False, "b": True}
+    for _ in range(9):
+        assert _gql(c, '{ usernameAvailable(username: "nosuchuser") }').status_code == 200
+    r = _gql(c, '{ usernameAvailable(username: "nosuchuser") }')
+    assert r.status_code == 429 and "Too many username checks" in r.get_json()["errors"][0]["message"]
+    assert _gql(c, "{ products { sku } }").status_code == 200  # other queries are not limited
+    other = _client(env, "GQL-02")  # a different browser session has its own allowance
+    assert _gql(other, '{ usernameAvailable(username: "nosuchuser") }').status_code == 200
+
+
+def test_graphql_scalars_mutations_and_errors(env):
+    from conftest import login
+
+    c = _client(env, "GQL-02")
+    login(c, "casey.morgan", "NexaShop!24")
+    orders = _gql(c, '{ me { username orders(placedAfter: "2024-01-01T00:00:00") { orderNumber placedAt } } }').get_json()
+    assert orders["data"]["me"]["username"] == "casey.morgan" and orders["data"]["me"]["orders"]
+    r = _gql(c, '{ me { orders(placedAfter: "yesterday") { orderNumber } } }')
+    assert r.status_code == 400 and "DateTime cannot represent" in r.get_json()["errors"][0]["message"]
+    r = _gql(c, '{ me { orders(placedAfter: "2024-01-01 nonsense") { orderNumber } } }').get_json()
+    assert "not a valid DateTime" in r["errors"][0]["message"]  # the secure resolver parses the whole value
+    r = _gql(c, "mutation($i: ProfileInput!) { updateProfile(input: $i) { firstName lastName } }",
+             {"i": {"firstName": "Casey", "lastName": "Morgan-Lee"}}).get_json()
+    assert r["data"]["updateProfile"] == {"firstName": "Casey", "lastName": "Morgan-Lee"}
+    r = _gql(c, "mutation($i: ProfileInput!) { updateProfile(input: $i) { lastName } }", {"i": {"lastName": ""}}).get_json()
+    assert "1 to 60 characters" in r["errors"][0]["message"]
+    search = "query($f: JSON!) { productSearch(filter: $f) { sku price } }"
+    found = _gql(c, search, {"f": {"brand": "Aurevo", "maxPrice": 300}}).get_json()["data"]["productSearch"]
+    assert found and all(p["price"] <= 300 for p in found)
+    assert _gql(c, search, {"f": {"brand": "Aurevo'"}}).get_json()["data"]["productSearch"] == []
+    r = _gql(c, "query($f: JSON!) { productSearch(filter: $f) { sku } }", {"f": "Aurevo"}).get_json()
+    assert "filter must be an object" in r["errors"][0]["message"]
+    anon = _client(env, "GQL-02")
+    r = _gql(anon, 'mutation { updateProfile(input: {lastName: "x"}) { lastName } }').get_json()
+    assert r["errors"][0]["extensions"]["code"] == "UNAUTHENTICATED"
+
+
+def test_graphql_database_errors_carry_a_reference_and_detail_only_where_the_lab_shows_errors(env):
+    quiet = _client(env, "GQL-02", "vulnerable")
+    r = _gql(quiet, 'query { deals(tag: "x\'") { sku } }').get_json()
+    assert re.fullmatch(r"Internal error \(reference [0-9A-F]{8}\)", r["errors"][0]["message"])
+    env.require("postgres")
+    loud = _client(env, "GQL-07", "vulnerable")
+    r = _gql(loud, 'query { stockAudit(warehouse: "x\'") { sku } }').get_json()
+    assert re.match(r"Internal error \(reference [0-9A-F]{8}\): .+", r["errors"][0]["message"])
+
+
+def test_next_client_and_explorer_are_linked_from_the_shop(env):
+    from conftest import login
+
+    c = _client(env, "GQL-02")
+    assert 'href="/next"' in c.get("/").get_data(as_text=True)
+    page = c.get("/next").get_data(as_text=True)
+    for text in ('id="deals"', 'id="search"', 'id="browse-brand"', 'id="signup-check"', 'href="/next/explorer"',
+                 "js/next.js"):
+        assert text in page, text
+    login(c, "casey.morgan", "NexaShop!24")
+    page = c.get("/next").get_data(as_text=True)
+    assert 'id="orders"' in page and 'id="deliveries"' in page and 'id="profile"' in page
+    assert 'id="explorer"' in c.get("/next/explorer").get_data(as_text=True)
+    script = c.get("/static/js/next.js").get_data(as_text=True)
+    assert "/graphql" in script and "usernameAvailable" in script and "applyPromotion" not in script

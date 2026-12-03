@@ -56,3 +56,18 @@ def test_a_soap_lab_is_solved_through_the_shop_port():
                                           "SOAPAction": '"urn:nexamart:supplier:inventory:2024#SearchArchive"'}, "POST")
     assert status == 200 and inst_marker.encode() in body
     assert get_json(f"{ACADEMY}/labs/SOAP-02/status.json")["solved"]
+
+
+def test_a_graphql_lab_is_solved_through_the_shop_port():
+    shop, _ = launch("GQL-02")
+    status, headers, body = shop.request(f"{SHOP}/graphql", json.dumps({"query": "{ __schema { queryType { name } } }"})
+                                         .encode(), {"Content-Type": "application/json"}, "POST")
+    assert status == 200 and headers["Content-Type"].startswith("application/json") and b"/__solve/" not in body
+    assert not get_json(f"{ACADEMY}/labs/GQL-02/status.json")["solved"]
+    query = quote("query Deals($tag: String!) { deals(tag: $tag) { sku name price } }")
+    variables = quote(json.dumps({"tag": "x' UNION SELECT NULL,NULL,NULL--"}))
+    status, _, body = shop.get(f"{SHOP}/graphql?query={query}&variables={variables}")
+    assert status == 200 and {"sku": None, "name": None, "price": None} in json.loads(body)["data"]["deals"]
+    assert get_json(f"{ACADEMY}/labs/GQL-02/status.json")["solved"]
+    status, _, body = shop.get(f"{SHOP}/next")
+    assert status == 200 and b"/static/js/next.js" in body and b"/__solve/notify.js" in body

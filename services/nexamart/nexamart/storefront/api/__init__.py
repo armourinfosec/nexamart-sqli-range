@@ -90,3 +90,11 @@ def register(app) -> None:
     app.register_blueprint(rest_bp)
     app.register_blueprint(soap_bp)
     app.register_blueprint(pages_bp)
+    try:
+        from .gql import bp as graphql_bp
+    except ImportError:  # graphql-core is installed in the image; a bare preview without it answers 503
+        @app.route("/graphql", methods=["GET", "POST"])
+        def graphql_unavailable():
+            return error(503, "unavailable", "GraphQL needs graphql-core (pip install -r services/nexamart/requirements.txt).")
+    else:
+        app.register_blueprint(graphql_bp)
