@@ -35,8 +35,8 @@ or chosen here, and is marked accordingly. `mechanics.json` holds the same value
 
 | Value | Setting | Source |
 |---|---|---|
-| Labs | 64 (57 default + 7 optional SQL Server; 41 of them API labs: 17 REST, 16 SOAP, 8 GraphQL; 16 of those Very Hard or Insane) | `labs/*/lab-manifest.yaml` |
-| Beginner / Intermediate / Advanced / Very Hard / Insane | 15 / 18 / 15 / 8 / 8 | `labs/*/lab-manifest.yaml` |
+| Labs | 72 (64 default + 8 optional SQL Server; 49 of them API labs: 17 REST, 16 SOAP, 16 GraphQL; 24 of those Very Hard or Insane) | `labs/*/lab-manifest.yaml` |
+| Beginner / Intermediate / Advanced / Very Hard / Insane | 15 / 18 / 15 / 12 / 12 | `labs/*/lab-manifest.yaml` |
 | Categories | WHERE, UNION, error, Boolean blind, time-based, out-of-band, second-order, engine-specific; then REST API, SOAP API, GraphQL API (each API lab also names one of the first eight as its technique) | request §4; `templates/api-labs.md` |
 | Engines | MySQL 8.4, PostgreSQL 16, SQLite 3, SQL Server 2022 (optional) | request §4.8 |
 | Hints per lab | 2–4, revealed one at a time | `labs/*/lab-manifest.yaml` |

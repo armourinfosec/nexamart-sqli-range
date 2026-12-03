@@ -29,13 +29,13 @@
   {
    "name": "lab count",
    "group": "labs",
-   "value": 64,
+   "value": 72,
    "source": "labs/*/lab-manifest.yaml"
   },
   {
    "name": "optional SQL Server labs",
    "group": "labs",
-   "value": 7,
+   "value": 8,
    "source": "labs/*/lab-manifest.yaml"
   },
   {
@@ -59,13 +59,13 @@
   {
    "name": "very hard labs",
    "group": "labs",
-   "value": 8,
+   "value": 12,
    "source": "labs/*/lab-manifest.yaml"
   },
   {
    "name": "insane labs",
    "group": "labs",
-   "value": 8,
+   "value": 12,
    "source": "labs/*/lab-manifest.yaml"
   },
   {

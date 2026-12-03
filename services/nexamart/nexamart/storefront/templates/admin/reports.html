@@ -30,4 +30,13 @@
 GET  /api/v2/reports/saved          your saved reports
 GET  /api/v2/reports/saved/{id}/run revenue and orders by category for the region</pre>
 </section>
+<section class="card pad" style="margin-top:18px" id="segment-builder">
+  <h3>Audience segments in the Partner API</h3>
+  <p class="muted small">Analysts can build audience segments (customers with an address in a city) for partner campaigns
+    through <span class="mono">analytics</span> on <span class="mono">POST /partners/graphql</span>. It uses your shop
+    sign-in: send the request from this browser session; no partner key is needed.</p>
+  <pre class="small">mutation { analytics { saveSegment(name: "Austin shoppers", city: "Austin") { id } } }
+query    { analytics { segments { id name city } } }
+query    { analytics { segmentSize(id: "SEG-…") } }</pre>
+</section>
 {% endblock %}

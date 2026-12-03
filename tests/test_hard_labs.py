@@ -13,7 +13,7 @@ import pytest
 
 PREFIX = {"rest": "REST", "soap": "SOAP", "graphql": "GQL"}
 CATEGORY = {"rest": "rest-api", "soap": "soap-api", "graphql": "graphql-api"}
-BUILT = ("rest", "soap")  # API types whose 8 hard labs are in the catalogue
+BUILT = ("rest", "soap", "graphql")  # API types whose 8 hard labs are in the catalogue
 
 
 def _hard():
@@ -52,6 +52,15 @@ def test_hard_labs_meet_the_level_rules():
         assert len(lab.source_to_sink) >= 4 and lab.objective and lab.success, lab.id
         assert lab.walkthrough[-1].code == lab.solution_script, f"{lab.id}: the walkthrough ends with solve.py"
         assert len(lab.walkthrough) >= 4, f"{lab.id}: exact requests before the script"
+
+
+def test_every_category_of_the_range_is_the_technique_of_a_hard_lab():
+    from nexamart.labs import catalog
+
+    categories = {lab.category for lab in catalog.LABS if not lab.hard and lab.category not in catalog.API_CATEGORIES}
+    assert categories == {"blind", "engine", "error", "oob", "second", "time", "union", "where"}
+    missing = categories - {lab.technique for lab in _hard()}
+    assert not missing, f"no Very Hard or Insane lab has the technique {sorted(missing)}"
 
 
 @pytest.mark.parametrize("lab_id", [lab.id for lab in _hard()])

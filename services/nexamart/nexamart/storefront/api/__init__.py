@@ -1,5 +1,6 @@
 """NexaMart's APIs, served by the shop on its own port: the mobile REST API (``/api``), the supplier SOAP services
-(``/soap``) and the GraphQL backend of the new web client (``/graphql``), plus the pages that lead to them.
+(``/soap``), the GraphQL backend of the new web client (``/graphql``) and the Partner API (``/partners/graphql``),
+plus the pages that lead to them.
 
 Requests reach the lab instance the same way every page does: the shop session cookie set by the academy's launch
 hand-off selects the lab database (``bind_context`` in ``storefront/__init__.py``). The API paths skip the pages' form
@@ -17,7 +18,7 @@ from decimal import Decimal
 
 from flask import current_app, g, jsonify, request
 
-API_PREFIXES = ("/api/", "/soap/", "/graphql")
+API_PREFIXES = ("/api/", "/soap/", "/graphql", "/partners/graphql")
 _KEY = re.compile(r"nxk_(\d{1,9})_([0-9a-f]{24})")
 
 
@@ -96,9 +97,11 @@ def register(app) -> None:
     app.register_blueprint(pages_bp)
     try:
         from .gql import bp as graphql_bp
+        from .partners import bp as partners_bp
     except ImportError:  # graphql-core is installed in the image; a bare preview without it answers 503
         @app.route("/graphql", methods=["GET", "POST"])
         def graphql_unavailable():
             return error(503, "unavailable", "GraphQL needs graphql-core (pip install -r services/nexamart/requirements.txt).")
     else:
         app.register_blueprint(graphql_bp)
+        app.register_blueprint(partners_bp)

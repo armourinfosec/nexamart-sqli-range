@@ -294,3 +294,135 @@ def store_codes(db: Database, codes: list[str]) -> int:
     marks = ", ".join(["%s"] * len(codes))
     row = db.one(f"SELECT COUNT(*) AS n FROM stores WHERE code IN ({marks})", list(codes))
     return int((row or {}).get("n") or 0)
+
+
+# ====================================================================== GraphQL: the Partner API
+def _latest(db: Database, action: str, entity_id: str) -> dict | None:
+    rows = db.query("SELECT id, actor_name, entity_id, details, created_at FROM audit_logs WHERE action = %s "
+                    "AND entity_id = %s ORDER BY id DESC", (action, entity_id))
+    return rows[0] if rows else None
+
+
+def _n(row: dict | None) -> int:
+    return int((row or {}).get("n") or 0)
+
+
+# ---------------------------------------------------------------------- GQL-VH-01: referral codes
+def referral_code_valid(db: Database, code: str) -> bool:
+    return _n(db.one("SELECT COUNT(*) AS n FROM marketing_campaigns WHERE code = %s "
+                     "AND channel IN ('referral', 'affiliate')", (code,))) > 0
+
+
+# ---------------------------------------------------------------------- GQL-VH-02: the catalogue and @market
+def category_id(db: Database, slug: str) -> int | None:
+    row = db.one("SELECT id FROM categories WHERE slug = %s AND is_public = 1", (slug,))
+    return int(row["id"]) if row else None
+
+
+def catalogue(db: Database, category: int, region: str | None = None) -> list[dict]:
+    if region is None:
+        return db.query("SELECT p.id, p.sku, p.name, p.price FROM products p WHERE p.category_id = %s "
+                        "AND p.is_released = 1 ORDER BY p.sku", (int(category),))
+    return db.query("SELECT p.id, p.sku, p.name, p.price FROM products p WHERE p.category_id = %s "
+                    "AND p.is_released = 1 AND EXISTS (SELECT 1 FROM inventory i JOIN stores s ON s.id = i.store_id "
+                    "JOIN regions r ON r.id = s.region_id WHERE i.product_id = p.id AND r.code = %s) ORDER BY p.sku",
+                    (int(category), region))
+
+
+# ---------------------------------------------------------------------- GQL-VH-03: search and store stock
+def search_products(db: Database, term: str) -> list[dict]:
+    return db.query("SELECT sku, name, brand, price FROM products WHERE is_released = 1 AND LOWER(name) LIKE %s "
+                    "ORDER BY name", (f"%{term.lower()}%",))[:20]
+
+
+def search_stores(db: Database, term: str) -> list[dict]:
+    like = f"%{term.lower()}%"
+    return db.query("SELECT id, code, name, city FROM stores WHERE is_public = 1 AND (LOWER(name) LIKE %s "
+                    "OR LOWER(city) LIKE %s) ORDER BY code", (like, like))[:20]
+
+
+def store_stock(db: Database, store_id: int, sku: str) -> int | None:
+    row = db.one("SELECT i.quantity FROM inventory i JOIN products p ON p.id = i.product_id WHERE i.store_id = %s "
+                 "AND p.sku = %s", (int(store_id), sku))
+    return int(row["quantity"]) if row else None
+
+
+# ---------------------------------------------------------------------- GQL-VH-04: commission reports
+def commission_requested(db: Database, partner_id: str) -> int:
+    return _n(db.one("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'partner.commission' AND entity_id = %s",
+                     (partner_id,)))
+
+
+def record_commission_request(db: Database, partner: str, partner_id: str, now) -> None:
+    _log(db, "partner.commission", partner, "partner", partner_id, "statement requested", now)
+
+
+# ---------------------------------------------------------------------- GQL-INS-01: tracking templates and clicks
+CLICKS = ("SELECT c.code AS campaign, t.landing_path AS label, COUNT(*) AS clicks FROM marketing_touchpoints t "
+          "JOIN marketing_campaigns c ON c.id = t.campaign_id GROUP BY c.code, t.landing_path")
+
+
+def save_tracking_template(db: Database, partner: str, partner_id: str, details: str, now) -> None:
+    _log(db, "partner.tracking_template", partner, "partner", partner_id, details, now)
+
+
+def tracking_template(db: Database, partner_id: str) -> dict | None:
+    return _latest(db, "partner.tracking_template", partner_id)
+
+
+def click_report(db: Database, campaign: str) -> list[dict]:
+    return db.query(f"SELECT r.label, r.clicks FROM ({CLICKS}) r WHERE r.campaign = %s ORDER BY r.clicks DESC",
+                    (campaign,))
+
+
+# ---------------------------------------------------------------------- GQL-INS-02: feed exports
+def save_feed_export(db: Database, partner: str, export_id: str, details: str, now) -> None:
+    _log(db, "partner.feed_export", partner, "feed_export", export_id, details, now)
+
+
+def feed_export(db: Database, export_id: str) -> dict | None:
+    return _logged(db, "partner.feed_export", export_id)
+
+
+def mark_feed_export(db: Database, export_id: str, now) -> None:
+    _log(db, "partner.feed_export.started", "feed-export", "feed_export", export_id, "started", now)
+
+
+def feed_export_started(db: Database, export_id: str) -> bool:
+    return _logged(db, "partner.feed_export.started", export_id) is not None
+
+
+def feed_products(db: Database, brand: str) -> int:
+    return _n(db.one("SELECT COUNT(*) AS n FROM products WHERE is_released = 1 AND brand = %s", (brand,)))
+
+
+# ---------------------------------------------------------------------- GQL-INS-03: audience segments
+def save_segment(db: Database, username: str, segment_id: str, details: str, now) -> None:
+    _log(db, "analytics.segment", username, "segment", segment_id, details, now)
+
+
+def segment(db: Database, segment_id: str) -> dict | None:
+    return _logged(db, "analytics.segment", segment_id)
+
+
+def segments(db: Database) -> list[dict]:
+    return db.query("SELECT entity_id, details FROM audit_logs WHERE action = 'analytics.segment' ORDER BY id DESC")
+
+
+def segment_size(db: Database, city: str) -> int:
+    return _n(db.one("SELECT COUNT(DISTINCT user_id) AS n FROM addresses WHERE city = %s", (city,)))
+
+
+# ---------------------------------------------------------------------- GQL-INS-04: referral links
+def save_referral_link(db: Database, partner: str, slug: str, landing_path: str, now) -> None:
+    _log(db, "partner.referral_link", partner, "referral_link", slug, landing_path, now)
+
+
+def referral_link(db: Database, slug: str) -> dict | None:
+    return _logged(db, "partner.referral_link", slug)
+
+
+def product_page_live(db: Database, product_ref: str) -> bool:
+    if not product_ref.isdigit() or len(product_ref) > 9:
+        return False
+    return _n(db.one("SELECT COUNT(*) AS n FROM products WHERE is_released = 1 AND id = %s", (int(product_ref),))) > 0

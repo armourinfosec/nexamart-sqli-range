@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Partner Hub — NexaMart{% endblock %}
+{% block content %}
+{% set base = request.host_url.rstrip('/') %}
+<div class="dev" style="max-width:920px;margin:0 auto">
+<div class="crumbs"><a href="{{ url_for('shop.home') }}">Home</a> › Business › Partners</div>
+<h1>Partner Hub</h1>
+<p class="muted">Affiliates and marketplace partners connect to NexaMart through the Partner API: our catalogue and store stock for your listings, referral links and codes for your audience, and commission statements.</p>
+
+<section class="card pad">
+  <h2 style="margin-top:0">The Partner API</h2>
+  <p>GraphQL at <span class="mono">{{ base }}/partners/graphql</span>: <span class="mono">POST</span> <span class="mono">application/json</span> with your key in the <span class="mono">X-Partner-Key</span> header. Introspection is on, and a request may carry a batch: a JSON array of up to {{ batch_max }} operations.</p>
+  <table class="data">
+    <thead><tr><th>Field</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">partner</td><td>Your account, and <span class="mono">clickReport</span>: clicks on your tracking links by landing page.</td></tr>
+      <tr><td class="mono">catalogue(category:)</td><td>Released products of a category. Add <span class="mono">@market(region: "NE")</span> to the field for what the stores of one region stock (NE, MW, SO, WE, PN).</td></tr>
+      <tr><td class="mono">search(term:)</td><td>Products and stores. A store tells you its stock of a SKU: <span class="mono">... on Store { stock(sku: "AUD-10013") }</span>.</td></tr>
+      <tr><td class="mono">referralCodeValid(code:)</td><td>Check a referral code before you print it. At most {{ referral_max }} per operation and {{ referral_rate }} requests a minute per key.</td></tr>
+      <tr><td class="mono">createReferralLink(landingPath:)</td><td>A referral link to a product page. At most {{ link_max }} per operation and {{ link_rate }} requests a minute per key.</td></tr>
+      <tr><td class="mono">requestCommissionReport(partnerId:)</td><td>Your commission statement, e-mailed when it is ready.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="card pad" style="margin-top:18px">
+  <h2 style="margin-top:0">Sandbox partner key</h2>
+  <p>Build and test your integration with the sandbox key before we issue your production key.</p>
+  <table class="data"><tbody>
+    <tr><td>Partner</td><td>{{ partner.name }} (<span class="mono">{{ partner.id }}</span>)</td></tr>
+    <tr><td>X-Partner-Key</td><td class="mono" id="partner-key">{{ partner_key }}</td></tr>
+  </tbody></table>
+  <pre>curl {{ base }}/partners/graphql -H 'Content-Type: application/json' -H 'X-Partner-Key: {{ partner_key }}' \
+  --data '{"query": "{ partner { id name clickReport { label clicks } } }"}'</pre>
+</section>
+
+<section class="card pad" style="margin-top:18px">
+  <h2 style="margin-top:0">Product feeds</h2>
+  <p>Schedule a feed of one brand's products for your marketplace listings. We e-mail the file when it is ready.</p>
+  <form id="feed-form" class="row2" style="max-width:520px">
+    <div class="field"><label>Brand</label><input name="brand" placeholder="Aurevo"></div>
+    <button class="btn" type="submit">Schedule</button>
+  </form>
+  <pre id="feed-out" class="small muted"></pre>
+</section>
+</div>
+<script type="application/json" id="persisted-queries">{{ manifest|tojson }}</script>
+<script src="{{ url_for('static', filename='js/partners.js') }}" defer></script>
+{% endblock %}

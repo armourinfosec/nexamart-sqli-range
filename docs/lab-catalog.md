@@ -1,7 +1,7 @@
 # Lab catalogue
 
-64 labs: 57 run by default and 7 need the optional SQL Server profile. 41 of them are API labs (17 REST, 16 SOAP,
-8 GraphQL), taught through the shop's own APIs; see [API labs](#api-labs). 16 of the API labs are
+72 labs: 64 run by default and 8 need the optional SQL Server profile. 49 of them are API labs (17 REST, 16 SOAP,
+16 GraphQL), taught through the shop's own APIs; see [API labs](#api-labs). 24 of the API labs are
 [Very Hard and Insane](#very-hard-and-insane-labs).
 
 | Level | Count | Typical shape |
@@ -9,15 +9,15 @@
 | Beginner | 15 | One injection point, visible results or errors, basic techniques |
 | Intermediate | 18 | Several parameters, sign-in required, blind techniques, data extraction |
 | Advanced | 15 | Second-order, multi-step workflows, little or no feedback, engine-specific behaviour |
-| Very Hard | 8 | API labs: at least two of layered defences, a weak oracle, a quirk to identify, an unusual way in |
-| Insane | 8 | API labs: a chain of three or more steps and two or more techniques; finding the way in is part of it |
+| Very Hard | 12 | API labs: at least two of layered defences, a weak oracle, a quirk to identify, an unusual way in |
+| Insane | 12 | API labs: a chain of three or more steps and two or more techniques; finding the way in is part of it |
 
 | Engine | Labs |
 |---|---|
-| MySQL 8.4 | 36 |
-| PostgreSQL 16 | 15 |
-| SQLite 3 | 6 |
-| SQL Server 2022 (optional) | 7 |
+| MySQL 8.4 | 40 |
+| PostgreSQL 16 | 17 |
+| SQLite 3 | 7 |
+| SQL Server 2022 (optional) | 8 |
 
 The source of truth is `labs/<lab-id>/lab-manifest.yaml`, one folder per lab (the folder name is the lab id). Each lab page in the academy shows the scenario, prerequisites,
 learning objectives, progressive hints and a full, step-by-step **solution walkthrough** with working payloads, with
@@ -91,6 +91,14 @@ instance values such as the collaborator domain or marker string filled in. The 
 | SOAP-INS-02 | Invoice reconciliation port | SOAP API · Second-order + Error-based | Insane | MySQL | `/soap/` · found during the lab | A response of this lab instance contained the administrator's reset token, which you did not send. |
 | SOAP-INS-03 | Price-change previews | SOAP API · Second-order + Boolean blind | Insane | MySQL | `/soap/` · found during the lab | An authenticated session exists in this lab instance for the administrator account. |
 | SOAP-INS-04 | Warehouse transfer manifests | SOAP API · Engine-specific + UNION | Insane | SQL Server ¹ | `/soap/` · found during the lab | A response of this lab instance contained the Helpdesk Sync production API key, which you did not send. |
+| GQL-VH-01 | Referral code checks against the alias cap | GraphQL API · Boolean blind | Very Hard | MySQL | `POST /partners/graphql (referralCodeValid)` · not disclosed (part of the lab) | An authenticated session exists in this lab instance for the administrator account. |
+| GQL-VH-02 | Market directive past the query filter | GraphQL API · WHERE | Very Hard | PostgreSQL | `POST /partners/graphql (catalogue … @market)` · not disclosed (part of the lab) | The catalogue query returned at least one product with is_released = 0. |
+| GQL-VH-03 | Store stock inside search results | GraphQL API · Engine-specific | Very Hard | SQLite | `POST /partners/graphql (search … on Store { stock })` · not disclosed (part of the lab) | A response of this lab instance contained the Helpdesk Sync production API key, which you did not send. |
+| GQL-VH-04 | Commission reports with a PartnerID scalar | GraphQL API · Time-based | Very Hard | SQL Server ¹ | `POST /partners/graphql (requestCommissionReport)` · not disclosed (part of the lab) | An authenticated session exists in this lab instance for the administrator account. |
+| GQL-INS-01 | Deprecated tracking templates | GraphQL API · Second-order + UNION | Insane | MySQL | `/partners` · found during the lab | A response of this lab instance contained Dana Whitfield's e-mail address and phone number, which you did not send. |
+| GQL-INS-02 | Persisted feed exports | GraphQL API · Out-of-band + Second-order | Insane | PostgreSQL | `/partners` · found during the lab | The collaborator received a DNS lookup or connection carrying this instance's reset token. |
+| GQL-INS-03 | Analyst audience segments | GraphQL API · Error-based + Second-order | Insane | MySQL | `/admin/reports` · found during the lab | A response of this lab instance contained the administrator's reset token, which you did not send. |
+| GQL-INS-04 | Referral link health checks | GraphQL API · Boolean blind + Second-order | Insane | MySQL | `/partners` · found during the lab | An authenticated session exists in this lab instance for the administrator account. |
 
 ¹ Optional: set `COMPOSE_PROFILES=mssql` in `.env`, then `./nexamart up`.
 
@@ -268,6 +276,14 @@ API labs above Advanced (`templates/hard-labs.md`). The lab page does not name t
 | SOAP-INS-02 | Insane | SOAP | Second-order + Error-based | MySQL | Read the administrator's pending password-reset token (in `password_resets`, `user_id = 1`). | Way in: the WSDL's `wsdl:service` has a second port, `/soap/InvoiceService/reconcile`. Chain: SubmitInvoice stores line references → ReconcileInvoice on the second port concatenates them and shows MySQL's XPath error. |
 | SOAP-INS-03 | Insane | SOAP | Second-order + Boolean blind | MySQL | Sign in to the shop as `administrator`. There is a pending password reset for that account; its token (20 lowercase letters and digits) is in `password_resets` (`user_id = 1`). Recover it, open `/account/reset-password?token=…`, choose a new password and sign in. | Way in: a fault for an unknown SOAPAction lists `PreviewPriceChange`, in neither the WSDL nor the page. Chain: SubmitPriceChange stores a reason → PreviewPriceChange answers `withinPolicy` → token → reset page. |
 | SOAP-INS-04 | Insane | SOAP | Engine-specific + UNION | SQL Server ¹ | Read the production API key of the Helpdesk Sync integration (it starts with `hdsync_prod_`). Where it is stored is part of the lab. | Way in: TransferService's WSDL imports `?wsdl=internal`, which describes `ListTransferManifests`. Chain: the imported WSDL → a fault's driver message (SQL Server) → UNION over `sys.tables`, then the key. |
+| GQL-VH-01 | Very Hard | GraphQL | Boolean blind | MySQL | Sign in to the shop as `administrator`. There is a pending password reset for that account; its token (20 lowercase letters and digits) is in `password_resets` (`user_id = 1`). Recover it, open `/account/reset-password?token=…`, choose a new password and sign in. | Layered defences (3 `referralCodeValid` fields per operation, 5 requests a minute per key), a weak oracle (true/false) and a quirk: a batch of 20 operations is one request. |
+| GQL-VH-02 | Very Hard | GraphQL | WHERE | PostgreSQL | Make the catalogue list products that are not released yet (`is_released = 0`). | An unusual way in (the `@market(region:)` field directive) and layered defences (the gateway's query-text rules, a region-prefix check); variables are not part of the query text. |
+| GQL-VH-03 | Very Hard | GraphQL | Engine-specific | SQLite | Read the production API key of the Helpdesk Sync integration (it starts with `hdsync_prod_`). Where it is stored is part of the lab. | An unusual way in (`Store.stock(sku:)`, reachable only through an inline fragment on a union), 80 characters, and quirks: GraphQL's Int coercion error shows the value; SQLite's catalogue. |
+| GQL-VH-04 | Very Hard | GraphQL | Time-based | SQL Server ¹ | Sign in to the shop as `administrator`. There is a pending password reset for that account; its token (20 lowercase letters and digits) is in `password_resets` (`user_id = 1`). Recover it, open `/account/reset-password?token=…`, choose a new password and sign in. | A quirk (the `PartnerID` scalar checks literals strictly and variables by their prefix), a weak oracle (always `queued`: timing only) and the gateway's query-text rules. |
+| GQL-INS-01 | Insane | GraphQL | Second-order + UNION | MySQL | Read the e-mail address and phone number of the customer Dana Whitfield. | Way in: the deprecated `setTrackingTemplate` shows only with `includeDeprecated`. Chain: Partner Hub (sandbox key) → introspection → `setTrackingTemplate` stores a campaign → `partner { clickReport }` concatenates it: UNION. |
+| GQL-INS-02 | Insane | GraphQL | Out-of-band + Second-order | PostgreSQL | Make the database send the administrator's pending password-reset token (in `password_resets`, `user_id = 1`) to your collaborator (`your collaborator domain`). | Way in: the Partner Hub page's script holds persisted-query hashes; `scheduleFeedExport` runs only persisted. Chain: the hash → a stored brand → `startFeedExport` queues a job → `dblink` sends the token to the collaborator (lab page). |
+| GQL-INS-03 | Insane | GraphQL | Error-based + Second-order | MySQL | Read the administrator's pending password-reset token (in `password_resets`, `user_id = 1`). | Way in: a role-only feature: the analyst's back-office Reports page documents `analytics`. Chain: sign in as the analyst → `saveSegment` stores a city → `segmentSize` concatenates it and the GraphQL error shows MySQL's XPath error. |
+| GQL-INS-04 | Insane | GraphQL | Boolean blind + Second-order | MySQL | Sign in to the shop as `administrator`. There is a pending password reset for that account; its token (20 lowercase letters and digits) is in `password_resets` (`user_id = 1`). Recover it, open `/account/reset-password?token=…`, choose a new password and sign in. | Way in: `referralLinkHealth` is in the schema but not on the Partner Hub. Chain: introspection → 20 aliased `createReferralLink` store paths → 20 aliased health checks answer true/false → token → reset page. |
 
 ## Engine differences at a glance
 

@@ -136,12 +136,25 @@ Insane lab's `techniques` name at least two categories and that every such lab s
   undocumented `PreviewPriceChange`) and `TransferService` (its WSDL imports `?wsdl=internal`, which describes
   `ListTransferManifests`). Requests are parsed with defusedxml; stored values (carrier instructions, invoice lines,
   price-change reasons) are written with bound statements and read back by the vulnerable step.
+- **GraphQL** (`storefront/api/partners.py`, blueprint `partners_api`): the NexaMart Partner API at
+  `POST /partners/graphql`, a second GraphQL API beside `/graphql` (which is unchanged), and its Partner Hub page
+  `/partners` (footer: Business › Partners) with the sandbox `X-Partner-Key`. A request is one operation or a batch
+  (a JSON array of up to 20). Defences in both builds: `QUERY_TEXT_RULES` on the query text (not on variables),
+  3 `referralCodeValid` fields per operation and 5 such requests a minute per key, 20 `createReferralLink` fields per
+  operation and 10 such requests a minute, the `PartnerID` scalar (strict for literals, a `P-` prefix for variables)
+  and persisted-only `scheduleFeedExport` (version-1 persisted queries; the hashes are in the Partner Hub's
+  `persisted-queries` JSON, used by `static/js/partners.js`). Fields: `partner { clickReport, trackingTemplate }`,
+  `catalogue` with the `@market(region:)` directive, `search` (a `Product | Store` union; `Store.stock(sku:)`),
+  `referralCodeValid`, `referralLinkHealth` (not on the Partner Hub), `analytics { segments, segmentSize }` and
+  `analytics { saveSegment }` (an analyst's or administrator's shop session; documented on the back office's Reports
+  page), `requestCommissionReport`, the deprecated `setTrackingTemplate`, `createReferralLink`, `scheduleFeedExport`
+  and `startFeedExport` (a `run_later()` job).
 - `storefront/api/hard_common.py` holds what several of them share: the edge rule sets (`BODY_RULES` on raw bodies,
   `HEADER_RULES` on header values, `QUERY_TEXT_RULES` on GraphQL documents), RFC 9457 problem answers and
   `run_later()`, which runs a background job on its own connection to the lab database after the response (as the
   order export does). The rule sets apply in the vulnerable and the secure build alike.
-- Vulnerable functions are in `vulnerable/api_rest_hard.py` and `vulnerable/api_soap_hard.py`, their
-  parameterised twins in `repositories/api_hard.py`.
+- Vulnerable functions are in `vulnerable/api_rest_hard.py`, `vulnerable/api_soap_hard.py` and
+  `vulnerable/api_graphql_hard.py`, their parameterised twins in `repositories/api_hard.py`.
   The validators `reset_token_disclosed`, `kb_key_disclosed`, `customer_record_disclosed`, `staff_coupon_disclosed`
   and the collaborator check `oast_kb_key` (`labs/runtime.py`) were added for these labs.
 - The lab page does not name the parameter or the query context (`Lab.hard`), and shows the data flow, root cause and

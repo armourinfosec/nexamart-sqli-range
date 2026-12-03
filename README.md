@@ -89,8 +89,8 @@ python3 -m pytest -q tests        # runs the parts of the test suite that need n
 
 ## Labs
 
-64 labs: 15 Beginner, 18 Intermediate, 15 Advanced, 8 Very Hard and 8 Insane. By engine: 36 MySQL, 15 PostgreSQL, 6 SQLite and 7 optional
-SQL Server. 41 of them are [API labs](#api-labs), 16 of those at the [Very Hard and Insane](#very-hard-and-insane-labs) levels.
+72 labs: 15 Beginner, 18 Intermediate, 15 Advanced, 12 Very Hard and 12 Insane. By engine: 40 MySQL, 17 PostgreSQL, 7 SQLite and 8 optional
+SQL Server. 49 of them are [API labs](#api-labs), 24 of those at the [Very Hard and Insane](#very-hard-and-insane-labs) levels.
 
 | Class | Labs |
 |---|---|
@@ -105,7 +105,7 @@ SQL Server. 41 of them are [API labs](#api-labs), 16 of those at the [Very Hard 
 | REST API | REST-01 retired v1 endpoint · REST-02 region header · REST-03 JSON array · REST-04 content-type switch · REST-05 field selection · REST-06 undocumented kiosk endpoint · REST-07 pagination cursor · REST-08 batch endpoint · REST-09 method override |
 | SOAP API | SOAP-01 operation from the WSDL · SOAP-02 SOAPAction · SOAP-03 SOAP 1.2 binding · SOAP-04 fault details (optional) · SOAP-05 complex type · SOAP-06 character references and CDATA · SOAP-07 WS-Security nonce · SOAP-08 extension namespace |
 | GraphQL API | GQL-01 hidden field found by introspection · GQL-02 query over GET · GQL-03 aliases past a rate limit · GQL-04 nested field argument · GQL-05 mutation input object · GQL-06 custom DateTime scalar (optional) · GQL-07 suggestions with introspection off · GQL-08 JSON-typed variables (optional) |
-| Very Hard and Insane (API) | REST-VH-01 price-drop alerts behind the edge rules · REST-VH-02 sorting in the v3 preview · REST-VH-03 price-match import file · REST-VH-04 idempotency keys on order quotes · REST-INS-01 pickup finder behind a feature flag · REST-INS-02 saved reports in the analyst API · REST-INS-03 webhook test deliveries · REST-INS-04 returns through the retired v1 API · SOAP-VH-01 trade price feed past the XML gateway · SOAP-VH-02 message IDs in the order sync · SOAP-VH-03 legacy price list with multiRef arrays · SOAP-VH-04 shipment diagnostics header · SOAP-INS-01 return collections · SOAP-INS-02 invoice reconciliation port · SOAP-INS-03 price-change previews · SOAP-INS-04 warehouse transfer manifests |
+| Very Hard and Insane (API) | REST-VH-01 price-drop alerts behind the edge rules · REST-VH-02 sorting in the v3 preview · REST-VH-03 price-match import file · REST-VH-04 idempotency keys on order quotes · REST-INS-01 pickup finder behind a feature flag · REST-INS-02 saved reports in the analyst API · REST-INS-03 webhook test deliveries · REST-INS-04 returns through the retired v1 API · SOAP-VH-01 trade price feed past the XML gateway · SOAP-VH-02 message IDs in the order sync · SOAP-VH-03 legacy price list with multiRef arrays · SOAP-VH-04 shipment diagnostics header · SOAP-INS-01 return collections · SOAP-INS-02 invoice reconciliation port · SOAP-INS-03 price-change previews · SOAP-INS-04 warehouse transfer manifests · GQL-VH-01 referral code checks against the alias cap · GQL-VH-02 market directive past the query filter · GQL-VH-03 store stock inside search results · GQL-VH-04 commission reports with a PartnerID scalar · GQL-INS-01 deprecated tracking templates · GQL-INS-02 persisted feed exports · GQL-INS-03 analyst audience segments · GQL-INS-04 referral link health checks |
 
 The full table with routes, parameters and completion conditions is in [docs/lab-catalog.md](docs/lab-catalog.md).
 Step-by-step walkthroughs are in the academy, on each lab's page.
@@ -173,6 +173,14 @@ refused.
 | SOAP-INS-02 Invoice reconciliation port | Insane | Second-order + Error-based | MySQL |
 | SOAP-INS-03 Price-change previews | Insane | Second-order + Boolean blind | MySQL |
 | SOAP-INS-04 Warehouse transfer manifests | Insane | Engine-specific + UNION | SQL Server (optional) |
+| GQL-VH-01 Referral code checks against the alias cap | Very Hard | Boolean blind | MySQL |
+| GQL-VH-02 Market directive past the query filter | Very Hard | WHERE | PostgreSQL |
+| GQL-VH-03 Store stock inside search results | Very Hard | Engine-specific | SQLite |
+| GQL-VH-04 Commission reports with a PartnerID scalar | Very Hard | Time-based | SQL Server (optional) |
+| GQL-INS-01 Deprecated tracking templates | Insane | Second-order + UNION | MySQL |
+| GQL-INS-02 Persisted feed exports | Insane | Out-of-band + Second-order | PostgreSQL |
+| GQL-INS-03 Analyst audience segments | Insane | Error-based + Second-order | MySQL |
+| GQL-INS-04 Referral link health checks | Insane | Boolean blind + Second-order | MySQL |
 
 To work on an API lab, press **Launch** in the academy, then send the shop tab's `nexamart_session` cookie with every
 request (`curl -b 'nexamart_session=…'`, or Burp Suite). Without it the API answers from the live store, not from
@@ -180,7 +188,7 @@ your lab. The lab page names the API and its entry point, and the walkthrough gi
 
 ## Very Hard and Insane labs
 
-16 API labs sit above Advanced: 8 Very Hard and 8 Insane, 4 of each per API type built so far (REST, SOAP). They follow the range's rules: deterministic, standard SQL injection plus ordinary app behaviour, no internet.
+24 API labs sit above Advanced: 12 Very Hard and 12 Insane, 4 of each per API type built so far (REST, SOAP, GraphQL). They follow the range's rules: deterministic, standard SQL injection plus ordinary app behaviour, no internet.
 
 - **Very Hard**: each lab combines at least two of layered defences, a weak oracle, a quirk you have to identify first, and an unusual way in. Hints stay behind the hint button; the lab page does not name the vulnerable parameter or the query context.
 - **Insane**: a chain of three or more steps using at least two techniques. The lab's own API carries the key step, at least one step goes through a page or another API, finding the way in is part of the lab (an undocumented route, a role-only feature, …), and the secret is revealed only by the last step.
@@ -204,6 +212,14 @@ your lab. The lab page names the API and its entry point, and the walkthrough gi
 | SOAP-INS-02 Invoice reconciliation port | Insane | SOAP | Second-order + Error-based | MySQL |
 | SOAP-INS-03 Price-change previews | Insane | SOAP | Second-order + Boolean blind | MySQL |
 | SOAP-INS-04 Warehouse transfer manifests | Insane | SOAP | Engine-specific + UNION | SQL Server (optional) |
+| GQL-VH-01 Referral code checks against the alias cap | Very Hard | GraphQL | Boolean blind | MySQL |
+| GQL-VH-02 Market directive past the query filter | Very Hard | GraphQL | WHERE | PostgreSQL |
+| GQL-VH-03 Store stock inside search results | Very Hard | GraphQL | Engine-specific | SQLite |
+| GQL-VH-04 Commission reports with a PartnerID scalar | Very Hard | GraphQL | Time-based | SQL Server (optional) |
+| GQL-INS-01 Deprecated tracking templates | Insane | GraphQL | Second-order + UNION | MySQL |
+| GQL-INS-02 Persisted feed exports | Insane | GraphQL | Out-of-band + Second-order | PostgreSQL |
+| GQL-INS-03 Analyst audience segments | Insane | GraphQL | Error-based + Second-order | MySQL |
+| GQL-INS-04 Referral link health checks | Insane | GraphQL | Boolean blind + Second-order | MySQL |
 
 ## What's inside
 
