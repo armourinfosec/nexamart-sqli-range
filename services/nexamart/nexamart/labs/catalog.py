@@ -30,7 +30,13 @@ CATEGORIES = {
     "oob": ("Out-of-band SQL injection", "Make the database contact a collaborator you control (locally simulated)."),
     "second": ("Second-order SQL injection", "Store a payload safely now; watch a later feature execute it."),
     "engine": ("Database-specific techniques", "SQLite and SQL Server syntax, catalogues and functions."),
+    # API labs (templates/api-labs.md): the same SQL injection, delivered through one of the shop's APIs. Each one
+    # also names the technique it uses (one of the categories above) in its manifest's ``technique``.
+    "rest-api": ("SQL injection through the REST API", "The NexaMart mobile API: JSON bodies, headers, versions, "
+                 "cursors, batches and method overrides."),
 }
+API_CATEGORIES = {"rest-api": "rest", "soap-api": "soap", "graphql-api": "graphql"}
+API_NAMES = {"rest": "REST", "soap": "SOAP", "graphql": "GraphQL"}
 
 DIFFICULTY_ORDER = {BEGINNER: 0, INTERMEDIATE: 1, ADVANCED: 2}
 ENGINES = ("mysql", "postgres", "sqlite", "mssql")
@@ -75,6 +81,14 @@ class Lab:
     remediation: str = ""
     accounts: list[dict] = field(default_factory=list)
     reset_procedure: str = ""
+    technique: str = ""     # API labs: the existing category whose technique the lab uses
+    api: str = ""           # API labs: rest | soap | graphql
+    entry_point: str = ""   # API labs: base URL, WSDL or GraphQL endpoint, as a path on the shop
+
+    @property
+    def is_oob(self) -> bool:
+        """Out-of-band: judged by the collaborator (the oob category, or an API lab using that technique)."""
+        return self.category == "oob" or self.technique == "oob"
 
     @property
     def vuln_id(self) -> str:
@@ -113,6 +127,12 @@ def _lab(path: Path) -> Lab:
         raise ManifestError(f"{path}: id {m['id']!r} does not match its folder")
     if m["category"] not in CATEGORIES or m["difficulty"] not in DIFFICULTY_ORDER or m["engine"] not in ENGINES:
         raise ManifestError(f"{path}: unknown category, difficulty or engine")
+    if m["category"] in API_CATEGORIES:
+        if m.get("api") != API_CATEGORIES[m["category"]] or m.get("technique") not in CATEGORIES \
+                or m.get("technique") in API_CATEGORIES or not (m.get("application") or {}).get("entry_point"):
+            raise ManifestError(f"{path}: an API lab needs api, an existing technique and application.entry_point")
+    elif m.get("technique") or m.get("api"):
+        raise ManifestError(f"{path}: technique and api are for API labs only")
     app, done = m["application"], m["completion"]
     accounts = list(m.get("accounts") or [])
     return Lab(
@@ -130,6 +150,7 @@ def _lab(path: Path) -> Lab:
         source_to_sink=list(m.get("source_to_sink") or []), root_cause=m.get("root_cause", ""),
         remediation=m.get("remediation", ""), accounts=accounts,
         reset_procedure=(m.get("reset") or {}).get("procedure", ""),
+        technique=m.get("technique", "") or "", api=m.get("api", "") or "", entry_point=app.get("entry_point", "") or "",
     )
 
 

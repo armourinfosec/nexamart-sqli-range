@@ -56,7 +56,7 @@ Inside the application image everything sits under `/srv`: the package in `/srv/
 | `services/nexamart/nexamart/db/engines.py` | `Database`: a connection factory for MySQL (PyMySQL), PostgreSQL (psycopg 3), SQLite and SQL Server (pymssql). It has secure helpers (`query`, `one`, `execute`, `insert`, `limit`) and the deliberately unsafe `raw()` used only by vulnerable modules. |
 | `services/nexamart/nexamart/db/schema.py` | One table definition rendered as DDL for each engine. `cd services/nexamart && python3 -m nexamart.db.schema` writes `db/schema/<engine>.sql` there. |
 | `services/nexamart/nexamart/db/seed.py`, `loader.py` | Deterministic synthetic data and the loader that creates the schema and inserts it. |
-| `labs/<lab-id>/lab-manifest.yaml` | The 23 labs' data: story, objective, route and parameter, completion condition and validator key, evidence, hints, walkthrough, accounts, source-to-sink notes, root cause, remediation, reset notes. |
+| `labs/<lab-id>/lab-manifest.yaml` | The 32 labs' data (API labs add `technique`, `api` and `application.entry_point`): story, objective, route and parameter, completion condition and validator key, evidence, hints, walkthrough, accounts, source-to-sink notes, root cause, remediation, reset notes. |
 | `services/nexamart/nexamart/labs/catalog.py` | Loads and validates the manifests into `Lab` objects (`LABS`, `get()`), plus the category vocabulary. |
 | `services/nexamart/nexamart/labs/reset_cli.py` | `./nexamart reset [<lab-id>]`: the academy's Reset lab action from the command line. |
 | `services/nexamart/nexamart/labs/provisioner.py` | Engine controllers (`SQLiteControl`, `MySQLControl`, `PostgresControl`, `MSSQLControl`), templates, per-lab databases and accounts, secret rotation, the live store. |
@@ -66,10 +66,31 @@ Inside the application image everything sits under `/srv`: the package in `/srv/
 | `services/nexamart/nexamart/storefront/` | The shop: request context, views, templates, procedural product art. |
 | `services/nexamart/nexamart/storefront/repositories/` | **Secure** parameterised queries, used everywhere by default. |
 | `services/nexamart/nexamart/storefront/vulnerable/` | **Intentionally vulnerable** queries, registered with `@vulnerability(...)`. |
+| `services/nexamart/nexamart/storefront/api/` | The shop's APIs, served on the shop's port: the mobile REST API (`rest.py`, `/api/v1`, `/api/v2`, OpenAPI documents in `openapi.py`, `/api/docs/`), helpers for API keys and JSON errors (`__init__.py`) and the pages that lead to them (`pages.py`: `/developers`). |
 | `services/nexamart/nexamart/academy/` | Dashboard, lab pages, collaborator viewer, environment page, background provisioning and out-of-band polling. |
 | `services/nexamart/nexamart/oast/server.py` | The collaborator (standard library only). |
 | `services/nexamart/nexamart/wsgi.py` | Gunicorn entry points `storefront_app()` and `academy_app()`. |
 | `main.py` | `up` + open the academy; `--preview` (no Docker), `--screenshot` and `--self-test`. |
+
+## The shop's APIs
+
+The API labs (`category` `rest-api`; the technique taught is the manifest's `technique`) run through APIs that are
+part of the shop itself. They are ordinary Flask routes of the storefront, so the gateway's `location /` on the
+shop's port serves them; there is no extra port or container.
+
+- **REST** (`storefront/api/rest.py`): `/api/v2` and the deprecated `/api/v1`. OpenAPI 3 at `/api/openapi.json`;
+  `/api/docs/` lists `openapi.json`, `openapi-v1.json` and `CHANGELOG.md` (the only mention of the kiosk endpoint).
+  Account and support endpoints take the customer's API key (`nxk_<id>_<hmac>`, shown on the account page) as a
+  bearer token. Only GET and POST reach the API (other methods get a JSON 405 that names
+  `X-HTTP-Method-Override`). The edge request policy (`edge_policy`) checks direct coupon checks only;
+  `POST /api/v2/batch` dispatches its GET items through the shop's own WSGI stack, with the caller's cookie and a
+  `nexamart.batch` marker, so they skip that policy. XML bodies are parsed with `defusedxml` with DTDs forbidden.
+- API paths (`/api/`, `/soap/`, `/graphql`) skip the page form CSRF token and the page-only hooks (visitor greeting,
+  campaign attribution), and get JSON answers for 400, 403, 404, 405, 413 and 500, and for database errors (the engine
+  message only in `detail`, and only while a lab with detailed errors is bound).
+- Each API lab is one registered vulnerable function (`vulnerable/api_rest.py`) with a parameterised twin
+  (`repositories/api.py`), dispatched through `ctx.vuln(feature)` like every page. The validators are the existing
+  ones. An API lab whose technique is `oob` counts as out-of-band (`Lab.is_oob`) for the collaborator timer and panel.
 
 ## How a request reaches a lab
 

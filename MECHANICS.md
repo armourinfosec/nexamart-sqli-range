@@ -35,7 +35,7 @@ or chosen here, and is marked accordingly. `mechanics.json` holds the same value
 
 | Value | Setting | Source |
 |---|---|---|
-| Labs | 23 (21 default + 2 optional SQL Server) | `labs/*/lab-manifest.yaml` |
+| Labs | 32 (30 default + 2 optional SQL Server; 9 of them REST API labs) | `labs/*/lab-manifest.yaml` |
 | Beginner / Intermediate / Advanced | 7 / 9 / 7 | `labs/*/lab-manifest.yaml` |
 | Categories | WHERE, UNION, error, Boolean blind, time-based, out-of-band, second-order, engine-specific | request §4 |
 | Engines | MySQL 8.4, PostgreSQL 16, SQLite 3, SQL Server 2022 (optional) | request §4.8 |

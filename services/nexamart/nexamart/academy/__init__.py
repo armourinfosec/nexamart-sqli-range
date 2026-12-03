@@ -103,7 +103,7 @@ def create_app(settings: Settings, state: StateStore, provisioner: Provisioner, 
                     .replace("{cap}", f"{settings.max_query_s:g}"))
 
     def check_oob(lab: catalog.Lab, inst: dict | None) -> None:
-        if not inst or inst.get("status") != "ready" or inst.get("solved_at") or lab.category != "oob":
+        if not inst or inst.get("status") != "ready" or inst.get("solved_at") or not lab.is_oob:
             return
         how = runtime.check_oast(lab, inst, oast.interactions(inst["secrets"].get("collab_id")))
         if how:
@@ -146,7 +146,8 @@ def create_app(settings: Settings, state: StateStore, provisioner: Provisioner, 
         return {"csrf_token": session.get("csrf", ""), "engine_labels": ENGINE_LABELS, "categories": catalog.CATEGORIES,
                 "storefront_url": settings.storefront_url, "fill": fill, "running_lab": running,
                 "oast_enabled": oast.enabled, "oast_ready": shell_cache["oast"], "cat_short": view.CATEGORY_SHORT,
-                "status_label": view.STATUS_LABEL, "diff_class": view.DIFF_CLASS, "engine_short": view.ENGINE_SHORT}
+                "status_label": view.STATUS_LABEL, "diff_class": view.DIFF_CLASS, "engine_short": view.ENGINE_SHORT,
+                "api_names": catalog.API_NAMES}
 
     @app.template_filter("html")
     def html(text: str) -> Markup:  # catalogue text is authored HTML from catalog.py, never user input
@@ -330,7 +331,7 @@ def create_app(settings: Settings, state: StateStore, provisioner: Provisioner, 
         if lab_filter:
             items = [i for i in items if i["lab_id"] == lab_filter]
         domains = [(lid, (i.get("secrets") or {}).get("collab_domain")) for lid, i in sorted(insts.items())
-                   if catalog.get(lid) and catalog.get(lid).category == "oob" and i.get("status") == "ready"]
+                   if catalog.get(lid) and catalog.get(lid).is_oob and i.get("status") == "ready"]
         return render_template("collaborator.html", items=items, enabled=oast.enabled, healthy=oast.healthy(),
                                domains=domains, lab_filter=lab_filter)
 

@@ -155,7 +155,7 @@ class SolveFeed:
             return
         insts = self.state.instances()
         for lab in catalog.LABS:
-            if lab.category == "oob":
+            if lab.is_oob:
                 self.check_oob(lab, insts.get(lab.id))
 
     def _hold_timer_lock(self) -> bool:

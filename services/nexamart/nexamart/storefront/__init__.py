@@ -14,6 +14,8 @@ from ..db.engines import Database, DatabaseError
 from ..labs import catalog, tickets
 from ..labs.runtime import LabRun
 from ..labs.state import StateStore
+from .api import database_error, error as api_error, is_api_path
+from .api import register as register_api
 from .context import ShopContext, lab_database
 from .repositories import accounts as accounts_repo
 from .repositories import catalog as catalog_repo
@@ -61,7 +63,7 @@ def create_app(settings: Settings, state: StateStore) -> Flask:
                 session.pop("uid", None)
         if "csrf" not in session:
             session["csrf"] = secrets.token_urlsafe(24)
-        if request.method == "POST" and not request.path.startswith("/session/"):
+        if request.method == "POST" and not request.path.startswith("/session/") and not is_api_path(request.path):
             if request.form.get("csrf_token") != session.get("csrf"):
                 abort(400, "Your session expired. Please go back, refresh the page and try again.")
         g.welcome_back = False
@@ -88,6 +90,8 @@ def create_app(settings: Settings, state: StateStore) -> Flask:
     # ------------------------------------------------------------------ errors
     @app.errorhandler(DatabaseError)
     def db_error(err: DatabaseError):
+        if is_api_path(request.path):
+            return database_error(err)
         ref = secrets.token_hex(4).upper()
         log.warning("database error %s on %s: %s", ref, request.path, err.engine_message)
         details = None
@@ -100,18 +104,24 @@ def create_app(settings: Settings, state: StateStore) -> Flask:
 
     @app.errorhandler(404)
     def not_found(err):
+        if is_api_path(request.path):
+            return api_error(404, "not_found", "No such endpoint.")
         return render_template("errors/error.html", code=404, title="Page not found",
                                message="The page you were looking for has moved or no longer exists.", reference=None,
                                details=None), 404
 
     @app.errorhandler(400)
     def bad_request(err):
+        if is_api_path(request.path):
+            return api_error(400, "bad_request", getattr(err, "description", "") or "The request could not be read.")
         return render_template("errors/error.html", code=400, title="Request could not be processed",
                                message=getattr(err, "description", "") or "Please try again.", reference=None,
                                details=None), 400
 
     @app.errorhandler(403)
     def forbidden(err):
+        if is_api_path(request.path):
+            return api_error(403, "forbidden", "Not allowed.")
         return render_template("errors/error.html", code=403, title="Access denied",
                                message="Your account doesn't have permission to view this page.", reference=None,
                                details=None), 403
@@ -120,9 +130,25 @@ def create_app(settings: Settings, state: StateStore) -> Flask:
     def server_error(err):
         ref = secrets.token_hex(4).upper()
         log.exception("unhandled error %s on %s", ref, request.path)
+        if is_api_path(request.path):
+            return api_error(500, "internal_error", "The request could not be completed.", reference=ref)
         return render_template("errors/error.html", code=500, title="Something went wrong",
                                message="We couldn't complete your request. Our team has been notified.",
                                reference=ref, details=None), 500
+
+    @app.errorhandler(405)
+    def method_not_allowed(err):
+        if is_api_path(request.path):
+            allowed = ", ".join(getattr(err, "valid_methods", None) or [])
+            return api_error(405, "method_not_allowed", "Only GET and POST reach the API. Clients that need PATCH "
+                             "send POST with X-HTTP-Method-Override.", headers={"Allow": allowed} if allowed else None)
+        return err
+
+    @app.errorhandler(413)
+    def too_large(err):
+        if is_api_path(request.path):
+            return api_error(413, "too_large", "The request body is too large.")
+        return err
 
     @app.get("/healthz")
     def healthz():
@@ -164,12 +190,14 @@ def create_app(settings: Settings, state: StateStore) -> Flask:
     app.register_blueprint(account_bp)
     app.register_blueprint(support_bp)
     app.register_blueprint(admin_bp)
+    register_api(app)
     return app
 
 
 # ---------------------------------------------------------------------- per-page personalisation and attribution
 def _is_page(path: str) -> bool:
-    return not path.startswith(("/static", "/media", "/session", "/healthz")) and not path.endswith((".svg", ".csv", "/availability", "/reviews"))
+    return (not path.startswith(("/static", "/media", "/session", "/healthz")) and not path.endswith((".svg", ".csv", "/availability", "/reviews"))
+            and not is_api_path(path))
 
 
 def _personalise() -> None:

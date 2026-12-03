@@ -29,7 +29,7 @@
   {
    "name": "lab count",
    "group": "labs",
-   "value": 23,
+   "value": 32,
    "source": "labs/*/lab-manifest.yaml"
   },
   {

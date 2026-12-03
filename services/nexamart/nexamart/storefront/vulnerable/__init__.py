@@ -70,7 +70,7 @@ def _load() -> None:
     global _loaded
     if _loaded:
         return
-    from . import accounts, catalog, engagement, orders  # noqa: F401
+    from . import accounts, api_rest, catalog, engagement, orders  # noqa: F401
 
     _loaded = True
 

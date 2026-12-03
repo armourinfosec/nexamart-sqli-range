@@ -67,6 +67,7 @@
     <p>{{ lab.summary }}</p>
     <div class="meta">
       <span class="badge b-cat">{{ r.category_name }}</span>
+      {% if r.technique_name %}<span class="badge b-cat">{{ r.technique_name }}</span>{% endif %}
       <span class="badge {{ diff_class[lab.difficulty] }}">{{ lab.difficulty }}</span>
       <span class="badge b-cwe">{{ lab.cwe[0] }}</span>
       <span class="badge b-cat">{{ r.engine_name }}</span>

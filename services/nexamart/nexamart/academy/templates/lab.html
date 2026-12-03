@@ -10,6 +10,7 @@
     {% if not engine_ok %}<span class="badge b-unavailable">Unavailable</span>{% else %}<span data-lab-status-badge class="badge b-{{ status }}">{{ status_label[status] }}</span>{% endif %}
     {% if launch %}<span class="badge b-active">Running</span>{% endif %}
     <span class="badge b-cat">{{ cat_short[lab.category] }}</span>
+    {% if lab.technique %}<span class="badge b-cat">{{ cat_short[lab.technique] }}</span>{% endif %}
     <span class="badge {{ diff_class[lab.difficulty] }}">{{ lab.difficulty }}</span>
     {% for c in lab.cwe %}<span class="badge b-cwe">{{ c }}</span>{% endfor %}
     <span class="badge b-cat">{{ engine_labels[lab.engine] }}</span>
@@ -30,6 +31,10 @@
     <section class="card card-pad">
       <h2>Lab details</h2>
       <dl class="facts">
+        {% if lab.api %}
+        <dt>API</dt><dd>{{ api_names[lab.api] }}{% if lab.api == 'rest' %} (OpenAPI document: <code>{{ storefront_url }}/api/openapi.json</code>){% endif %}</dd>
+        <dt>Entry point</dt><dd><code>{{ storefront_url }}{{ lab.entry_point }}</code></dd>
+        {% endif %}
         <dt>Application route</dt><dd><code>{{ lab.route }}</code></dd>
         <dt>Feature</dt><dd>{{ feature }}</dd>
         <dt>Vulnerable input</dt><dd>{{ lab.parameter }}</dd>
@@ -38,7 +43,7 @@
         <dt>Evidence</dt><dd>{{ evidence }}</dd>
         <dt>Database engine</dt><dd>{{ engine_labels[lab.engine] }}{% if lab.optional %} (optional profile){% endif %}</dd>
         <dt>Vulnerability ID</dt><dd><code>{{ lab.vuln_id }}</code></dd>
-        {% if lab.category == 'oob' and inst and inst.secrets %}
+        {% if lab.is_oob and inst and inst.secrets %}
         <dt>Collaborator domain</dt><dd><code>{{ inst.secrets.collab_domain }}</code><button class="btn btn-secondary copy" type="button" data-copy="{{ inst.secrets.collab_domain }}" style="padding:2px 8px;font-size:12px">Copy</button></dd>
         {% endif %}
         {% if lab.validator == 'marker_row' and inst and inst.secrets %}

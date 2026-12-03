@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/banner.png" alt="NexaMart SQLi Range — a SQL injection training range with 23 labs across MySQL, PostgreSQL, SQLite and SQL Server" width="100%">
+  <img src=".github/banner.png" alt="NexaMart SQLi Range — a SQL injection training range with 32 labs across MySQL, PostgreSQL, SQLite and SQL Server" width="100%">
 </p>
 
 # NexaMart SQLi Range
@@ -19,7 +19,7 @@ It has two separate web applications:
 
 | Interface | Address | What it is |
 |---|---|---|
-| **NexaMart** (the shop) | <http://127.0.0.1:8380> | A realistic fictional e-commerce site: catalogue, search, product pages, basket and checkout, customer accounts, order history, support portal and a back office. It shows no lab names, hints or warnings. |
+| **NexaMart** (the shop) | <http://127.0.0.1:8380> | A realistic fictional e-commerce site: catalogue, search, product pages, basket and checkout, customer accounts, order history, support portal, a back office and the mobile REST API behind its apps. It shows no lab names, hints or warnings. |
 | **SQLi Range academy** (the training dashboard) | <http://127.0.0.1:8390> | Lab catalogue, objectives, hints, solution walkthroughs, launch and reset controls, progress tracking and a local out-of-band "collaborator" log. |
 
 Each lab runs the whole shop against **its own isolated database** on its intended engine (MySQL, PostgreSQL,
@@ -88,8 +88,8 @@ python3 -m pytest -q tests        # runs the parts of the test suite that need n
 
 ## Labs
 
-23 labs: 7 Beginner, 9 Intermediate and 7 Advanced. By engine: 16 MySQL, 4 PostgreSQL, 1 SQLite and 2 optional
-SQL Server.
+32 labs: 10 Beginner, 12 Intermediate and 10 Advanced. By engine: 21 MySQL, 7 PostgreSQL, 2 SQLite and 2 optional
+SQL Server. 9 of them are [API labs](#api-labs).
 
 | Class | Labs |
 |---|---|
@@ -101,9 +101,40 @@ SQL Server.
 | Out-of-band | OOB-01 DNS lookup via `dblink` · OOB-02 exfiltration over DNS/HTTP |
 | Second-order | SEC-01 stored username → password change · SEC-02 saved search → account dashboard |
 | Engine-specific | SQL-01 SQLite `sqlite_master` enumeration (plus the PostgreSQL and SQL Server labs above) |
+| REST API | REST-01 retired v1 endpoint · REST-02 region header · REST-03 JSON array · REST-04 content-type switch · REST-05 field selection · REST-06 undocumented kiosk endpoint · REST-07 pagination cursor · REST-08 batch endpoint · REST-09 method override |
 
 The full table with routes, parameters and completion conditions is in [docs/lab-catalog.md](docs/lab-catalog.md).
 Step-by-step walkthroughs are in the academy, on each lab's page.
+
+## API labs
+
+The shop has the API a real retailer would, and API labs teach SQL injection through it. The API is part of the
+shop and is served on the shop's own port (<http://127.0.0.1:8380>): no extra port or container.
+
+| API | Entry point | Documentation | Way in from the shop |
+|---|---|---|---|
+| REST, the NexaMart mobile API | `/api/v2` (current), `/api/v1` (deprecated, still live) | OpenAPI 3 at `/api/openapi.json`; `/api/docs/` lists the published files | **Developers** page (footer), and the **API key** on the account page |
+
+Each API lab's category is its API type, and its technique (WHERE, UNION, error-based, blind, time-based,
+out-of-band, second-order or engine-specific) is a second badge on its card and page. Each one needs a skill only that
+API type has: an old version still live, header parameters, typed JSON bodies, switching the content type, field
+selection, undocumented endpoints, encoded cursors, batch requests and method overrides.
+
+| Lab | Level | Technique | Engine |
+|---|---|---|---|
+| REST-01 Brand filter in the retired v1 API | Beginner | WHERE | MySQL |
+| REST-02 Store finder region header | Beginner | WHERE | PostgreSQL |
+| REST-03 SKU lookup with a JSON array | Beginner | UNION | MySQL |
+| REST-04 Order lookup in another content type | Intermediate | WHERE | MySQL |
+| REST-05 Field selection on the product API | Intermediate | Error-based | PostgreSQL |
+| REST-06 The kiosk endpoint missing from the docs | Intermediate | Engine-specific | SQLite |
+| REST-07 Review pagination cursor | Advanced | UNION | PostgreSQL |
+| REST-08 Coupon checks through the batch endpoint | Advanced | Boolean blind | MySQL |
+| REST-09 Ticket subjects and article suggestions | Advanced | Second-order | MySQL |
+
+To work on an API lab, press **Launch** in the academy, then send the shop tab's `nexamart_session` cookie with every
+request (`curl -b 'nexamart_session=…'`, or Burp Suite). Without it the API answers from the live store, not from
+your lab. The lab page names the API and its entry point, and the walkthrough gives every request in full.
 
 ## What's inside
 
@@ -117,6 +148,7 @@ services/nexamart/          the shared Python image: Dockerfile, requirements.tx
   nexamart/db/              engine adapters, schema, deterministic synthetic seed data
   nexamart/labs/            catalogue loader, provisioner, validators, training state, launch tickets
   nexamart/storefront/      the NexaMart shop
+    api/                    the shop's APIs (REST: /api/v1, /api/v2, OpenAPI documents) and the Developers page
     repositories/           secure, parameterised data access (the comparison implementations)
     vulnerable/             intentionally vulnerable queries, one registered function per lab
   nexamart/academy/         the training dashboard

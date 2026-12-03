@@ -9,6 +9,7 @@ import time
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
 
 from ..db.engines import DatabaseError
+from .api import api_key_for
 from .context import ShopContext, lab_database
 from .helpers import client_ip, login_required, sign_in
 from .repositories import accounts as repo
@@ -136,7 +137,7 @@ def dashboard():
     if saved:
         engagement_repo.mark_searches_run(ctx.db, uid)
     return render_template("account/dashboard.html", recent=recent, saved=saved,
-                           address=repo.default_address(ctx.db, uid))
+                           address=repo.default_address(ctx.db, uid), api_key=api_key_for(uid))
 
 
 @bp.post("/saved-searches/<int:search_id>/delete")

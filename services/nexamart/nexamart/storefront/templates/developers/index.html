@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Developers — NexaMart{% endblock %}
+{% block content %}
+<div class="dev" style="max-width:920px;margin:0 auto">
+<div class="crumbs"><a href="{{ url_for('shop.home') }}">Home</a> › Developers</div>
+<h1>NexaMart for developers</h1>
+<p class="muted">The same API that runs the NexaMart iOS and Android apps. Build order-status widgets, stock checkers and wish-list sync for your store or community.</p>
+
+<section class="card pad">
+  <h2 style="margin-top:0">Mobile API v2</h2>
+  <table class="data"><tbody>
+    <tr><td>Base URL</td><td class="mono">{{ request.host_url.rstrip('/') }}/api/v2</td></tr>
+    <tr><td>Reference</td><td><a class="mono" href="/api/openapi.json">/api/openapi.json</a> (OpenAPI 3) · all published files in <a class="mono" href="/api/docs/">/api/docs/</a></td></tr>
+    <tr><td>Formats</td><td>JSON requests and answers. <span class="mono">POST /orders/status</span> also takes the form posts and XML (<code>&lt;orderNumber&gt;</code>, <code>&lt;postalCode&gt;</code>) that our courier partners send.</td></tr>
+    <tr><td>Your key</td><td>{% if current_user %}On <a href="{{ url_for('account.dashboard') }}#api-key">your account page</a>.{% else %}<a href="{{ url_for('account.login', next='/account') }}">Sign in</a> and open your account page.{% endif %}</td></tr>
+  </tbody></table>
+</section>
+
+<section class="card pad" style="margin-top:18px">
+  <h2 style="margin-top:0">Quick start</h2>
+  <p>Public endpoints need no key:</p>
+  <pre>curl '{{ request.host_url.rstrip('/') }}/api/v2/products?category=audio&amp;fields=sku,name,price'</pre>
+  <p>Account endpoints take your key as a bearer token:</p>
+  <pre>curl -H 'Authorization: Bearer nxk_…' {{ request.host_url.rstrip('/') }}/api/v2/support/tickets</pre>
+  <p>Some clients cannot send <code>PATCH</code>. Send <code>POST</code> with <code>X-HTTP-Method-Override: PATCH</code> instead. To save round trips, <code>POST /api/v2/batch</code> runs up to 100 GET requests at once.</p>
+</section>
+
+<section class="card pad" style="margin-top:18px">
+  <h2 style="margin-top:0">Versions</h2>
+  <p><b>v2</b> is current. <b>v1</b> (<span class="mono">/api/v1</span>) is deprecated and stays online for app versions older than 5.0 until its sunset date; new integrations should not use it.</p>
+</section>
+</div>
+{% endblock %}

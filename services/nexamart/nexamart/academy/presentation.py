@@ -26,6 +26,9 @@ CATEGORY_SHORT = {
     "oob": "Out-of-band",
     "second": "Second-order",
     "engine": "Engine-specific",
+    "rest-api": "REST API",
+    "soap-api": "SOAP API",
+    "graphql-api": "GraphQL API",
 }
 STATUS_LABEL = {"not_started": "Not started", "in_progress": "In progress", "solved": "Solved"}
 DIFF_CLASS = {"Beginner": "b-beginner", "Intermediate": "b-intermediate", "Advanced": "b-advanced"}
@@ -67,11 +70,13 @@ def catalog_rows(state, availability: dict) -> list[dict]:
         rows.append({
             "lab": lab, "order": order, "status": lab_status(lab.id, prog),
             "category_name": CATEGORY_SHORT[lab.category], "engine_name": ENGINE_SHORT[lab.engine],
+            "technique_name": CATEGORY_SHORT.get(lab.technique, ""),
             "available": bool(availability.get(lab.engine)),
             "ready": inst.get("status") == "ready",
             "running": bool(running and running["lab_id"] == lab.id),
             "search": " ".join([lab.id, lab.title, lab.summary, lab.route, lab.parameter, " ".join(lab.cwe),
-                                CATEGORY_SHORT[lab.category], ENGINE_SHORT[lab.engine]]).lower(),
+                                CATEGORY_SHORT[lab.category], CATEGORY_SHORT.get(lab.technique, ""),
+                                catalog.API_NAMES.get(lab.api, ""), lab.entry_point, ENGINE_SHORT[lab.engine]]).lower(),
         })
     return rows
 

@@ -1,18 +1,19 @@
 # Lab catalogue
 
-23 labs: 21 run by default and 2 need the optional SQL Server profile.
+32 labs: 30 run by default and 2 need the optional SQL Server profile. 9 of them are API labs (REST), taught
+through the shop's own mobile API; see [API labs](#api-labs).
 
 | Level | Count | Typical shape |
 |---|---|---|
-| Beginner | 7 | One injection point, visible results or errors, basic techniques |
-| Intermediate | 9 | Several parameters, sign-in required, blind techniques, data extraction |
-| Advanced | 7 | Second-order, multi-step workflows, little or no feedback, engine-specific behaviour |
+| Beginner | 10 | One injection point, visible results or errors, basic techniques |
+| Intermediate | 12 | Several parameters, sign-in required, blind techniques, data extraction |
+| Advanced | 10 | Second-order, multi-step workflows, little or no feedback, engine-specific behaviour |
 
 | Engine | Labs |
 |---|---|
-| MySQL 8.4 | 16 |
-| PostgreSQL 16 | 4 |
-| SQLite 3 | 1 |
+| MySQL 8.4 | 21 |
+| PostgreSQL 16 | 7 |
+| SQLite 3 | 2 |
 | SQL Server 2022 (optional) | 2 |
 
 The source of truth is `labs/<lab-id>/lab-manifest.yaml`, one folder per lab (the folder name is the lab id). Each lab page in the academy shows the scenario, prerequisites,
@@ -46,6 +47,15 @@ instance values such as the collaborator domain or marker string filled in. The 
 | SQL-01 | Help Center search on SQLite | Engine-specific (UNION) | Intermediate | SQLite | `GET /support/help` · `q` | The hidden Helpdesk Sync API key was returned |
 | MSS-01 | SQL Server conversion errors | Engine-specific (error-based) | Advanced | SQL Server ¹ | `GET /catalog/price-list` · `category` | A session exists for `administrator` |
 | MSS-02 | Stacked WAITFOR DELAY | Engine-specific (time-based) | Intermediate | SQL Server ¹ | every page · `utm_campaign` | The injected batch ran ≥ threshold |
+| REST-01 | Brand filter in the retired v1 API | REST API · WHERE | Beginner | MySQL | `GET /api/v1/products` · `brand` | The API returned at least one product with `is_released = 0` |
+| REST-02 | Store finder region header | REST API · WHERE | Beginner | PostgreSQL | `GET /api/v2/stores` · header `X-Store-Region` | A non-public location was returned |
+| REST-03 | SKU lookup with a JSON array | REST API · UNION | Beginner | MySQL | `POST /api/v2/products/lookup` · `skus[]` | The lookup returned a row made only of NULLs |
+| REST-04 | Order lookup in another content type | REST API · WHERE | Intermediate | MySQL | `POST /api/v2/orders/status` · `order_number` (form or XML) | Orders of ≥ 5 other customers were returned |
+| REST-05 | Field selection on the product API | REST API · Error-based | Intermediate | PostgreSQL | `GET /api/v2/products` · `fields` | A DB error disclosed the random lab account name |
+| REST-06 | The kiosk endpoint missing from the docs | REST API · Engine-specific | Intermediate | SQLite | `GET /api/v2/kiosk/products` · `barcode` | A session exists for `administrator` |
+| REST-07 | Review pagination cursor | REST API · UNION | Advanced | PostgreSQL | `GET /api/v2/products/{id}/reviews` · `cursor` (`after_id`) | Dana Whitfield's e-mail and phone were returned |
+| REST-08 | Coupon checks through the batch endpoint | REST API · Boolean blind | Advanced | MySQL | `POST /api/v2/batch` → `GET /api/v2/coupons/check` · `code` | A session exists for `administrator` |
+| REST-09 | Ticket subjects and article suggestions | REST API · Second-order | Advanced | MySQL | `POST /api/v2/support/tickets/{number}` (`X-HTTP-Method-Override: PATCH`) → `…/suggestions` · `subject` | Dana Whitfield's e-mail and phone were returned |
 
 ¹ Optional: set `COMPOSE_PROFILES=mssql` in `.env`, then `./nexamart up`.
 
@@ -131,6 +141,32 @@ extracted value.
 | SQL-01 | Find the Helpdesk Sync production API key in a table the shop never mentions. | No `information_schema`; use `sqlite_master` (`type, name, tbl_name, sql`). `||` concatenation, `sqlite_version()`, and the Python driver refuses stacked statements. |
 | UNI-02, TIM-02, OOB-01/02 | see above | PostgreSQL strict UNION typing, `pg_sleep()` returning `void`, `dblink`, optional `http`. |
 | MSS-01, MSS-02 | see above | `CONVERT` conversion errors, `TOP`, `WAITFOR DELAY`, batches. |
+
+## API labs
+
+The shop's APIs are part of the shop and are served through the gateway on the shop's port (default
+<http://127.0.0.1:8380>). Each API lab's category is its API type; its **technique** (one of the classes above) is
+shown as a second badge on its card and page, and the lab page names the API and its entry point. Requests reach
+your lab instance the way pages do: send the `nexamart_session` cookie of the tab the academy's Launch button
+opened (`curl -b`, or Burp Suite).
+
+### REST: the NexaMart mobile API
+
+`/api/v2` (current) and `/api/v1` (deprecated, still answering). OpenAPI 3 at `/api/openapi.json`; `/api/docs/`
+lists the published files. Way in from the shop: the **Developers** page (footer) and the **API key** on the account
+page (`Authorization: Bearer nxk_…`, for account and support endpoints).
+
+| ID | Technique | Objective | The API-only skill |
+|---|---|---|---|
+| REST-01 | WHERE | List unreleased products. | An old API version still live beside the current one. |
+| REST-02 | WHERE | List non-public store locations. | A documented request header is the injectable parameter. |
+| REST-03 | UNION | Return an all-NULL row. | A typed JSON body: the payload goes inside an element of a string array. |
+| REST-04 | WHERE | Return orders of five other customers. | Switching the Content-Type: JSON is schema-checked, form and XML bodies are not. |
+| REST-05 | Error-based | Make an error disclose the database account. | A field-selection parameter that becomes the SELECT list. |
+| REST-06 | Engine-specific | Take over the administrator. | An endpoint missing from the OpenAPI document, found in the changelog beside it. |
+| REST-07 | UNION | Read Dana Whitfield's e-mail and phone. | Decoding, changing and re-encoding a base64 JSON pagination cursor. |
+| REST-08 | Boolean blind | Take over the administrator. | A batch endpoint whose items skip the edge request policy and carry 20 questions per request. |
+| REST-09 | Second-order | Read Dana Whitfield's e-mail and phone. | `X-HTTP-Method-Override: PATCH`, since the edge refuses `PATCH`. |
 
 ## Engine differences at a glance
 

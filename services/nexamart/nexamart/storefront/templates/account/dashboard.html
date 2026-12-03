@@ -40,4 +40,9 @@
     <p class="muted">Search for something and choose “Save this search” to be told about new arrivals.</p>
   {% endif %}
 </section>
+<section class="card pad" id="api-key" style="margin-top:18px">
+  <div class="panel-title"><h2>API key</h2><a class="small" href="{{ url_for('developers.developers') }}">Developers →</a></div>
+  <p class="muted small">For apps and scripts that use the NexaMart API on your behalf. Send it as <span class="mono">Authorization: Bearer &lt;key&gt;</span>. Keep it private.</p>
+  <div class="apikey"><input type="text" readonly value="{{ api_key }}" aria-label="API key" onclick="this.select()"></div>
+</section>
 {% endblock %}
