@@ -276,7 +276,9 @@ def _authenticate(call: Call, ctx) -> str:
     except (binascii.Error, ValueError):
         raise Fault(True, "wsse:Nonce must be base64 (EncodingType Base64Binary).",
                     subcode="wsse:InvalidSecurity") from None
-    nonce = nonce_raw.decode("utf-8", "replace")
+    # The nonce as text, as the replay log stores it. Random bytes are rarely UTF-8; NUL becomes U+FFFD like every
+    # invalid byte, because neither PostgreSQL nor SQL Server's driver can carry NUL inside a string.
+    nonce = nonce_raw.decode("utf-8", "replace").replace("\x00", "�")
     # Replay check first: a nonce may be used once.
     fn = ctx.vuln("soap.wss.nonce")
     seen = fn(ctx, nonce) if fn else repo.nonce_seen(ctx.db, nonce)

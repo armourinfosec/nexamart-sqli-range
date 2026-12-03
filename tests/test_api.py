@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from conftest import login
 
 
@@ -359,3 +361,54 @@ def test_next_client_and_explorer_are_linked_from_the_shop(env):
     assert 'id="explorer"' in c.get("/next/explorer").get_data(as_text=True)
     script = c.get("/static/js/next.js").get_data(as_text=True)
     assert "/graphql" in script and "usernameAvailable" in script and "applyPromotion" not in script
+
+
+def test_graphql_secure_builds_scope_deliveries_check_promotions_and_keep_stock_audit_for_staff(env):
+    from conftest import csrf, login
+    from nexamart.storefront.context import lab_database
+
+    env.require("sqlite")
+    inst = env.fresh("GQL-02")
+    c = env.client("GQL-02", "secure")
+    login(c, "casey.morgan", "NexaShop!24")
+    own = {o["orderNumber"] for o in _gql(c, "{ me { orders { orderNumber } } }").get_json()["data"]["me"]["orders"]}
+    mine = _gql(c, "{ me { deliveries { orderNumber } } }").get_json()["data"]["me"]["deliveries"]
+    assert mine and {d["orderNumber"] for d in mine} <= own
+    # Taking another customer's name does not show their deliveries: they are matched by customer id too.
+    db = lab_database(env.settings, inst)
+    other = db.one("SELECT o.ship_name FROM orders o JOIN users u ON u.id = o.user_id "
+                   "WHERE u.username <> 'casey.morgan' AND o.ship_name LIKE '% %' ORDER BY o.id")["ship_name"]
+    db.close()
+    first, last = other.split(" ", 1)
+    _gql(c, "mutation($i: ProfileInput!) { updateProfile(input: $i) { lastName } }",
+         {"i": {"firstName": first, "lastName": last}})
+    assert _gql(c, "{ me { deliveries { orderNumber } } }").get_json()["data"]["me"]["deliveries"] == []
+    # Promotions: the same checks as the basket's promo-code box; a staff-only code is not found.
+    c.post("/cart/add", data={"product_id": "3", "qty": "1", "csrf_token": csrf(c, "/products/3")})
+    staff_code = inst["secrets"]["internal_coupon"]
+    assert _gql(c, f'mutation {{ applyPromotion(code: "{staff_code}") {{ code }} }}').get_json()["data"] == {"applyPromotion": None}
+    applied = _gql(c, 'mutation { applyPromotion(code: "WELCOME10") { code } }').get_json()["data"]["applyPromotion"]
+    assert applied == {"code": "WELCOME10"} and "WELCOME10" in c.get("/cart").get_data(as_text=True)
+    # stockAudit: staff only.
+    audit = '{ stockAudit(warehouse: "DC-EDI") { warehouse sku quantity } }'
+    assert _gql(c, audit).get_json()["errors"][0]["extensions"]["code"] == "FORBIDDEN"
+    anon = env.client("GQL-02", "secure")
+    assert _gql(anon, audit).get_json()["errors"][0]["extensions"]["code"] == "UNAUTHENTICATED"
+    staff = env.client("GQL-02", "secure")
+    login(staff, "administrator", inst["secrets"]["admin_password"])
+    lines = _gql(staff, audit).get_json()["data"]["stockAudit"]
+    assert lines and all(line["warehouse"] == "DC-EDI" for line in lines)
+
+
+@pytest.mark.parametrize("lab_id", ["SOAP-04", "SOAP-08", "SOAP-02", "SOAP-07"])  # SQL Server, PostgreSQL, SQLite, MySQL
+def test_ws_security_nonces_with_any_bytes_work_on_every_engine(env, lab_id):
+    """Random nonces often contain a NUL byte, which PostgreSQL and SQL Server's driver cannot carry in a string."""
+    import base64
+
+    c = _client(env, lab_id)
+    body = "<rep:GetReplenishmentPlan><rep:storeCode>BOS-SEA</rep:storeCode></rep:GetReplenishmentPlan>"
+    nonce = base64.b64encode(b"\x00\x01\xff\xfe" + bytes(range(0x20, 0x2c))).decode()
+    r = _soap(c, "ReplenishmentService", "GetReplenishmentPlan", body, _token(nonce))
+    assert r.status_code == 200 and b"GetReplenishmentPlanResponse" in r.data, r.data
+    r = _soap(c, "ReplenishmentService", "GetReplenishmentPlan", body, _token(nonce))
+    assert b"The nonce has already been used" in r.data

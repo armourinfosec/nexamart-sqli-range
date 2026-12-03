@@ -102,7 +102,9 @@ shop's port serves them; there is no extra port or container.
   while GQL-07 is bound (`NoSchemaIntrospectionCustomRule`); suggestions stay on. Requests that contain
   `usernameAvailable` are limited to ten a minute per lab, browser session and address, counted per HTTP request.
   Database errors become `Internal error (reference …)`, with the engine message only while a lab with detailed
-  errors is bound. The client at `/next` (`static/js/next.js`) sends its deals query over GET.
+  errors is bound. Outside the vulnerable builds, `stockAudit` needs a staff sign-in, `deliveries` lists only the
+  customer's own orders and `applyPromotion` applies the basket's own checks. The client at `/next`
+  (`static/js/next.js`) sends its deals query over GET.
 - API paths (`/api/`, `/soap/`, `/graphql`) skip the page form CSRF token and the page-only hooks (visitor greeting,
   campaign attribution), and get JSON answers for 400, 403, 404, 405, 413 and 500, and for database errors (the engine
   message only in `detail`, and only while a lab with detailed errors is bound).

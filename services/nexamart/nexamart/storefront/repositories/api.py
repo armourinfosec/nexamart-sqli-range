@@ -6,6 +6,7 @@ every request that is not bound to the matching lab in vulnerable mode, on all f
 from __future__ import annotations
 
 from ...db.engines import Database
+from .orders import now
 
 # ---------------------------------------------------------------------- REST
 PRODUCT_FIELDS = {"id": "p.id", "sku": "p.sku", "name": "p.name", "brand": "p.brand", "price": "p.price",
@@ -166,8 +167,9 @@ COUPON_COLS = "c.id, c.code, c.description, c.discount_type, c.discount_value, c
 
 
 def promotion(db: Database, code: str) -> dict | None:
-    return db.one(f"SELECT {COUPON_COLS} FROM coupons c WHERE c.code = %s AND c.is_active = 1 AND c.is_internal = 0",
-                  ((code or "").strip().upper(),))
+    """The same checks as the basket's promo-code box (orders.coupon_lookup): public, active and not expired."""
+    return db.one(f"SELECT {COUPON_COLS} FROM coupons c WHERE c.code = %s AND c.is_active = 1 AND c.is_internal = 0 "
+                  "AND (c.expires_at IS NULL OR c.expires_at > %s)", ((code or "").strip().upper(), now()))
 
 
 def deals(db: Database, tag: str) -> list[dict]:
@@ -204,9 +206,11 @@ def update_profile(db: Database, user_id: int, values: dict, now) -> None:
                [v for _, v in sets] + [now, int(user_id)])
 
 
-def deliveries(db: Database, first_name: str, last_name: str) -> list[dict]:
-    return db.query("SELECT o.order_number, o.ship_name, o.ship_city, o.status FROM orders o WHERE o.ship_name = %s "
-                    "ORDER BY o.placed_at DESC " + db.limit(50), (f"{first_name} {last_name}",))
+def deliveries(db: Database, user_id: int, first_name: str, last_name: str) -> list[dict]:
+    """The customer's own orders addressed to their name: bound, and scoped by customer id (a name is not unique)."""
+    return db.query("SELECT o.order_number, o.ship_name, o.ship_city, o.status FROM orders o "
+                    "WHERE o.user_id = %s AND o.ship_name = %s ORDER BY o.placed_at DESC " + db.limit(50),
+                    (int(user_id), f"{first_name} {last_name}"))
 
 
 def orders_since(db: Database, user_id: int, placed_after) -> list[dict]:

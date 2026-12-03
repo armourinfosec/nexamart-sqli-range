@@ -85,9 +85,9 @@ source_to_sink:
 - 'Observed: The deliveries field returned orders that belong to at least five other customers.'
 root_cause: Data read back from the database was treated as trusted and pasted into a new statement. Saving it safely did
   not make it safe to use in SQL later.
-remediation: 'Bind the stored name as a parameter in the deliveries query, as deliveries() in repositories/api.py does;
-  better, match deliveries by customer id, not by name. Defence in depth: a least-privilege database account per application,
-  statement timeouts and generic error messages.'
+remediation: 'Bind the stored name as a parameter in the deliveries query and match only the customer''s own orders by customer
+  id (a name is not unique), as deliveries() in repositories/api.py does. Defence in depth: a least-privilege database account
+  per application, statement timeouts and generic error messages.'
 reset:
   procedure: drops this lab's database and its database account, clones a fresh copy from the MySQL 8 template, creates
     a new least-privilege account and writes newly randomised secrets. The instance's generation number goes up, so any

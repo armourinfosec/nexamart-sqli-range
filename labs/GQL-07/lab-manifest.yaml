@@ -85,12 +85,12 @@ source_to_sink:
   detailed errors enabled) and executed by Database.raw() on PostgreSQL 16, as this lab''s own least-privilege account.'
 - 'Observed: A database error message disclosed this lab''s database account name.'
 root_cause: 'The resolver builds its SQL statement by inserting the warehouse code into the query text, and its errors include
-  the database''s message (CWE-209). Turning introspection off did not hide the field: validation errors suggest field and
-  argument names to anyone who guesses close enough.'
+  the database''s message (CWE-209). The field had no authorisation check of its own, and turning introspection off did
+  not hide it: validation errors suggest field and argument names to anyone who guesses close enough.'
 remediation: 'Bind the warehouse code as a driver parameter, as stock_audit() in repositories/api.py does, and return generic
-  errors with a reference. Put staff-only fields behind authorisation instead of relying on a hidden schema; switch suggestions
-  off too if the schema must stay private. Defence in depth: a least-privilege database account per application and statement
-  timeouts.'
+  errors with a reference. Put staff-only fields behind authorisation (the secure build requires a staff sign-in) instead
+  of relying on a hidden schema; switch suggestions off too if the schema must stay private. Defence in depth: a least-privilege
+  database account per application and statement timeouts.'
 reset:
   procedure: drops this lab's database and its database account, clones a fresh copy from the PostgreSQL 16 template, creates
     a new least-privilege account and writes newly randomised secrets. The instance's generation number goes up, so any

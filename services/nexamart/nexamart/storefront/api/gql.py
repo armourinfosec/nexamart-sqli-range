@@ -101,6 +101,7 @@ type StockAuditLine { warehouse: String, sku: String, quantity: Int }
 '''
 
 USERNAME_CHECKS_PER_MINUTE = 10
+STAFF_ROLES = ("admin", "analyst", "support")  # the back office's staff roles
 _limits: dict[str, deque] = {}
 _limits_lock = threading.Lock()
 DATE_PREFIX = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -241,7 +242,12 @@ def r_promotion(_, info, code):
 def r_stock_audit(_, info, warehouse):
     ctx = info.context.ctx
     fn = ctx.vuln("graphql.stock_audit")
-    rows = fn(ctx, warehouse) if fn else repo.stock_audit(ctx.db, warehouse)
+    if fn:  # the vulnerable build has no check of its own: the field was only hidden (GQL-07)
+        rows = fn(ctx, warehouse)
+    else:
+        if _signed_in(info).get("role") not in STAFF_ROLES:
+            raise GraphQLError("stockAudit is for NexaMart staff.", extensions={"code": "FORBIDDEN"})
+        rows = repo.stock_audit(ctx.db, warehouse)
     return [{"warehouse": r.get("warehouse"), "sku": r.get("sku"), "quantity": r.get("quantity")} for r in rows]
 
 
@@ -275,7 +281,7 @@ def r_customer_deliveries(parent, info):
     ctx = info.context.ctx
     fn = ctx.vuln("graphql.deliveries")
     first, last = parent.get("first_name") or "", parent.get("last_name") or ""
-    rows = fn(ctx, first, last) if fn else repo.deliveries(ctx.db, first, last)
+    rows = fn(ctx, first, last) if fn else repo.deliveries(ctx.db, parent["id"], first, last)
     return [{"orderNumber": r.get("order_number"), "shipName": r.get("ship_name"), "city": r.get("ship_city"),
              "status": r.get("status")} for r in rows]
 
