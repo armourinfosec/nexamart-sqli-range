@@ -168,3 +168,129 @@ def own_return(db: Database, user_id: int, rma: str) -> dict | None:
 def similar_returns(db: Database, subject: str) -> int:
     row = db.one("SELECT COUNT(*) AS n FROM support_tickets WHERE category = 'return' AND subject = %s", (subject,))
     return int((row or {}).get("n") or 0)
+
+
+# ====================================================================== SOAP (the supplier services)
+def _log(db: Database, action: str, actor: str, entity: str, entity_id: str | None, details: str, now) -> int:
+    return db.insert("audit_logs", {"actor_user_id": None, "actor_name": actor[:80], "action": action,
+                                    "entity": entity, "entity_id": entity_id, "ip_address": None,
+                                    "details": details[:255], "created_at": now})
+
+
+def _logged(db: Database, action: str, entity_id: str) -> dict | None:
+    return db.one("SELECT id, actor_name, entity_id, details, created_at FROM audit_logs WHERE action = %s "
+                  "AND entity_id = %s", (action, entity_id))
+
+
+# ---------------------------------------------------------------------- SOAP-VH-01: trade price feed
+def trade_prices(db: Database, category_id: int) -> list[dict]:
+    return db.query("SELECT p.id, p.sku, p.name, p.trade_price FROM products p WHERE p.category_id = %s "
+                    "AND p.is_released = 1 ORDER BY p.sku", (int(category_id),))
+
+
+# ---------------------------------------------------------------------- SOAP-VH-02: WS-Addressing message ids
+def message_seen(db: Database, message_id: str) -> bool:
+    row = db.one("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'soap.message' AND details = %s", (message_id,))
+    return bool(int((row or {}).get("n") or 0))
+
+
+def record_message(db: Database, username: str, message_id: str, now) -> None:
+    _log(db, "soap.message", username, "order_sync", None, message_id, now)
+
+
+def orders_known(db: Database, numbers: list[str]) -> int:
+    if not numbers:
+        return 0
+    marks = ", ".join(["%s"] * len(numbers))
+    row = db.one(f"SELECT COUNT(*) AS n FROM orders WHERE order_number IN ({marks})", list(numbers))
+    return int((row or {}).get("n") or 0)
+
+
+# ---------------------------------------------------------------------- SOAP-VH-03: legacy price list
+def legacy_prices(db: Database, skus: list[str]) -> list[dict]:
+    if not skus:
+        return []
+    marks = ", ".join(["%s"] * len(skus))
+    return db.query(f"SELECT sku, name, price FROM products WHERE sku IN ({marks}) ORDER BY sku", list(skus))
+
+
+# ---------------------------------------------------------------------- SOAP-VH-04: shipment status
+def shipment_status(db: Database, po_number: str) -> list[dict]:
+    return db.query("SELECT entity_id AS po_number, details AS tracking_ref, created_at FROM audit_logs "
+                    "WHERE action = 'shipment.tracking' AND entity_id = %s ORDER BY id", (po_number,))
+
+
+# ---------------------------------------------------------------------- SOAP-INS-01: supplier returns
+def open_supplier_return(db: Database, username: str, rma: str, instructions: str, now) -> None:
+    _log(db, "supplier.return", username, "supplier_return", rma, instructions, now)
+
+
+def supplier_return(db: Database, rma: str) -> dict | None:
+    return _logged(db, "supplier.return", rma)
+
+
+def similar_collections(db: Database, instructions: str) -> int:
+    row = db.one("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'supplier.return' AND details = %s",
+                 (instructions,))
+    return int((row or {}).get("n") or 0)
+
+
+def collection_for(db: Database, rma: str) -> dict | None:
+    return _logged(db, "supplier.collection", rma)
+
+
+def mark_collection(db: Database, rma: str, now) -> None:
+    _log(db, "supplier.collection", "collection-planner", "supplier_return", rma, "scheduled", now)
+
+
+# ---------------------------------------------------------------------- SOAP-INS-02: invoices
+def save_invoice(db: Database, username: str, number: str, lines: str, now) -> None:
+    _log(db, "supplier.invoice", username, "invoice", number, lines, now)
+
+
+def invoice(db: Database, number: str) -> dict | None:
+    return _logged(db, "supplier.invoice", number)
+
+
+def reference_matches(db: Database, ref: str) -> int:
+    row = db.one("SELECT COUNT(*) AS n FROM order_items WHERE sku = %s", (ref,))
+    return int((row or {}).get("n") or 0)
+
+
+# ---------------------------------------------------------------------- SOAP-INS-03: price changes
+def save_price_change(db: Database, username: str, change_id: str, details: str, now) -> None:
+    _log(db, "price.change", username, "price_change", change_id, details, now)
+
+
+def price_change(db: Database, change_id: str) -> dict | None:
+    return _logged(db, "price.change", change_id)
+
+
+def reason_preapproved(db: Database, reason: str) -> bool:
+    row = db.one("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'price.approved_reason' AND details = %s",
+                 (reason,))
+    return bool(int((row or {}).get("n") or 0))
+
+
+def product_price(db: Database, sku: str) -> dict | None:
+    return db.one("SELECT sku, name, price FROM products WHERE sku = %s", (sku,))
+
+
+# ---------------------------------------------------------------------- SOAP-INS-04: warehouse transfers
+def save_transfer(db: Database, username: str, transfer_id: str, details: str, now) -> None:
+    _log(db, "stock.transfer", username, "transfer", transfer_id, details, now)
+
+
+def transfer(db: Database, transfer_id: str) -> dict | None:
+    return _logged(db, "stock.transfer", transfer_id)
+
+
+def transfer_manifests(db: Database, warehouse_code: str) -> list[dict]:
+    return db.query("SELECT s.code, s.name, s.city FROM stores s WHERE s.is_public = 0 AND s.code = %s",
+                    (warehouse_code,))
+
+
+def store_codes(db: Database, codes: list[str]) -> int:
+    marks = ", ".join(["%s"] * len(codes))
+    row = db.one(f"SELECT COUNT(*) AS n FROM stores WHERE code IN ({marks})", list(codes))
+    return int((row or {}).get("n") or 0)

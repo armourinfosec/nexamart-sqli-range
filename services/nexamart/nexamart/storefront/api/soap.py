@@ -315,7 +315,9 @@ SERVICES = {
 # ---------------------------------------------------------------------- routes
 @bp.get("/")
 def index():
-    return render_template("developers/soap_index.html", services=SERVICES)
+    from .soap_hard import SERVICES as MORE
+
+    return render_template("developers/soap_index.html", services={**SERVICES, **MORE})
 
 
 @bp.route("/<service>", methods=["GET", "POST"])

@@ -87,10 +87,12 @@ def register(app) -> None:
     from .rest import bp as rest_bp
     from .rest_hard import bp as rest_hard_bp
     from .soap import bp as soap_bp
+    from .soap_hard import bp as soap_hard_bp
 
     app.register_blueprint(rest_bp)
     app.register_blueprint(rest_hard_bp)
     app.register_blueprint(soap_bp)
+    app.register_blueprint(soap_hard_bp)
     app.register_blueprint(pages_bp)
     try:
         from .gql import bp as graphql_bp

@@ -125,11 +125,23 @@ Insane lab's `techniques` name at least two categories and that every such lab s
   `GET|POST /api/v2/account/webhooks` and `POST …/{id}/test` (beta, linked from `GET /api/v2/account`'s `Link`
   header), `POST /api/v1/orders/{number}/returns` (in the v1 document only) and `GET /api/v2/returns/{rma}`.
   `GET /api/v2/products` with `Accept: application/vnd.nexamart.v3+json` is the v3 preview (`products_v3`).
+- **SOAP** (`storefront/api/soap_hard.py`, blueprint `soap_hard` under `/soap`): eight more SOAP 1.1 services that
+  share `soap.py`'s envelope, fault and WS-Security code and are listed on `/soap/` and the Suppliers page:
+  `PriceFeedService` (behind `xml_gateway()`, which reads the body as UTF-8, unwraps CDATA and decodes references
+  before its rules), `OrderSyncService` (de-duplicated by the `wsa:MessageID` header), `LegacyPriceListService`
+  (rpc/encoded, section-5 `href` references), `ShipmentService` (an `nx:Diagnostics` header declared in the WSDL
+  binding adds fault details), `ReturnsService` (`ScheduleCollection` is in the WSDL only and queues the collection
+  planner with `run_later()`), `InvoiceService` (a second WSDL port, `/soap/InvoiceService/reconcile`, with
+  `ReconcileInvoice`), `PricingService` (a fault for an unknown SOAPAction lists every action, among them the
+  undocumented `PreviewPriceChange`) and `TransferService` (its WSDL imports `?wsdl=internal`, which describes
+  `ListTransferManifests`). Requests are parsed with defusedxml; stored values (carrier instructions, invoice lines,
+  price-change reasons) are written with bound statements and read back by the vulnerable step.
 - `storefront/api/hard_common.py` holds what several of them share: the edge rule sets (`BODY_RULES` on raw bodies,
   `HEADER_RULES` on header values, `QUERY_TEXT_RULES` on GraphQL documents), RFC 9457 problem answers and
   `run_later()`, which runs a background job on its own connection to the lab database after the response (as the
   order export does). The rule sets apply in the vulnerable and the secure build alike.
-- Vulnerable functions are in `vulnerable/api_rest_hard.py`, their parameterised twins in `repositories/api_hard.py`.
+- Vulnerable functions are in `vulnerable/api_rest_hard.py` and `vulnerable/api_soap_hard.py`, their
+  parameterised twins in `repositories/api_hard.py`.
   The validators `reset_token_disclosed`, `kb_key_disclosed`, `customer_record_disclosed`, `staff_coupon_disclosed`
   and the collaborator check `oast_kb_key` (`labs/runtime.py`) were added for these labs.
 - The lab page does not name the parameter or the query context (`Lab.hard`), and shows the data flow, root cause and

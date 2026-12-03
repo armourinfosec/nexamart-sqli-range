@@ -14,8 +14,10 @@ def developers():
 @bp.get("/suppliers")
 def suppliers():
     from .soap import SANDBOX_PASSWORD, SANDBOX_USER
+    from .soap_hard import SERVICES as MORE
 
-    return render_template("developers/suppliers.html", sandbox_user=SANDBOX_USER, sandbox_password=SANDBOX_PASSWORD)
+    return render_template("developers/suppliers.html", sandbox_user=SANDBOX_USER, sandbox_password=SANDBOX_PASSWORD,
+                           more_services=MORE)
 
 
 @bp.get("/next")

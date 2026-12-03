@@ -1,7 +1,7 @@
 # Lab catalogue
 
-56 labs: 50 run by default and 6 need the optional SQL Server profile. 33 of them are API labs (17 REST, 8 SOAP,
-8 GraphQL), taught through the shop's own APIs; see [API labs](#api-labs). 8 of the API labs are
+64 labs: 57 run by default and 7 need the optional SQL Server profile. 41 of them are API labs (17 REST, 16 SOAP,
+8 GraphQL), taught through the shop's own APIs; see [API labs](#api-labs). 16 of the API labs are
 [Very Hard and Insane](#very-hard-and-insane-labs).
 
 | Level | Count | Typical shape |
@@ -9,15 +9,15 @@
 | Beginner | 15 | One injection point, visible results or errors, basic techniques |
 | Intermediate | 18 | Several parameters, sign-in required, blind techniques, data extraction |
 | Advanced | 15 | Second-order, multi-step workflows, little or no feedback, engine-specific behaviour |
-| Very Hard | 4 | API labs: at least two of layered defences, a weak oracle, a quirk to identify, an unusual way in |
-| Insane | 4 | API labs: a chain of three or more steps and two or more techniques; finding the way in is part of it |
+| Very Hard | 8 | API labs: at least two of layered defences, a weak oracle, a quirk to identify, an unusual way in |
+| Insane | 8 | API labs: a chain of three or more steps and two or more techniques; finding the way in is part of it |
 
 | Engine | Labs |
 |---|---|
-| MySQL 8.4 | 32 |
-| PostgreSQL 16 | 13 |
-| SQLite 3 | 5 |
-| SQL Server 2022 (optional) | 6 |
+| MySQL 8.4 | 36 |
+| PostgreSQL 16 | 15 |
+| SQLite 3 | 6 |
+| SQL Server 2022 (optional) | 7 |
 
 The source of truth is `labs/<lab-id>/lab-manifest.yaml`, one folder per lab (the folder name is the lab id). Each lab page in the academy shows the scenario, prerequisites,
 learning objectives, progressive hints and a full, step-by-step **solution walkthrough** with working payloads, with
@@ -83,6 +83,14 @@ instance values such as the collaborator domain or marker string filled in. The 
 | REST-INS-02 | Saved reports in the analyst API | REST API · Second-order + UNION | Insane | MySQL | `/api/` · found during the lab | A response of this lab instance contained the Helpdesk Sync production API key, which you did not send. |
 | REST-INS-03 | Webhook test deliveries | REST API · Out-of-band + Second-order | Insane | PostgreSQL | `/api/` · found during the lab | The collaborator received a DNS lookup or connection carrying this instance's reset token. |
 | REST-INS-04 | Returns through the retired v1 API | REST API · Error-based + Second-order | Insane | MySQL | `/api/docs/` · found during the lab | A response of this lab instance contained the active internal coupon's code, which you did not send. |
+| SOAP-VH-01 | Trade price feed past the XML gateway | SOAP API · WHERE | Very Hard | MySQL | `PriceFeedService GetTradePrices` · not disclosed (part of the lab) | The trade price query returned at least one product with is_released = 0. |
+| SOAP-VH-02 | Message IDs in the order sync | SOAP API · Boolean blind | Very Hard | PostgreSQL | `OrderSyncService AcknowledgeOrders` · not disclosed (part of the lab) | An authenticated session exists in this lab instance for the administrator account. |
+| SOAP-VH-03 | Legacy price list with multiRef arrays | SOAP API · UNION | Very Hard | SQLite | `LegacyPriceListService GetPrices` · not disclosed (part of the lab) | A response of this lab instance contained Dana Whitfield's e-mail address and phone number, which you did not send. |
+| SOAP-VH-04 | Shipment diagnostics header | SOAP API · Error-based | Very Hard | MySQL | `ShipmentService GetShipmentStatus` · not disclosed (part of the lab) | A database error message disclosed the lab's random database account name. |
+| SOAP-INS-01 | Return collections | SOAP API · Out-of-band + Second-order | Insane | PostgreSQL | `/soap/` · found during the lab | The collaborator received a DNS lookup or connection carrying this instance's Helpdesk Sync production API key. |
+| SOAP-INS-02 | Invoice reconciliation port | SOAP API · Second-order + Error-based | Insane | MySQL | `/soap/` · found during the lab | A response of this lab instance contained the administrator's reset token, which you did not send. |
+| SOAP-INS-03 | Price-change previews | SOAP API · Second-order + Boolean blind | Insane | MySQL | `/soap/` · found during the lab | An authenticated session exists in this lab instance for the administrator account. |
+| SOAP-INS-04 | Warehouse transfer manifests | SOAP API · Engine-specific + UNION | Insane | SQL Server ¹ | `/soap/` · found during the lab | A response of this lab instance contained the Helpdesk Sync production API key, which you did not send. |
 
 ¹ Optional: set `COMPOSE_PROFILES=mssql` in `.env`, then `./nexamart up`.
 
@@ -252,6 +260,14 @@ API labs above Advanced (`templates/hard-labs.md`). The lab page does not name t
 | REST-INS-02 | Insane | REST | Second-order + UNION | MySQL | Read the production API key of the Helpdesk Sync integration (it starts with `hdsync_prod_`). Where it is stored is part of the lab. | Way in: a role-only feature: the analyst's back-office Reports page documents the saved-reports API. Chain: sign in as the analyst → API key → `POST /api/v2/reports/saved` stores a region → `GET …/{id}/run` concatenates it: UNION over `information_schema`, then the key. |
 | REST-INS-03 | Insane | REST | Out-of-band + Second-order | PostgreSQL | Make the database send the administrator's pending password-reset token (in `password_resets`, `user_id = 1`) to your collaborator (`your collaborator domain`). | Way in: the `Link` header of `GET /api/v2/account` points at the beta `/api/v2/account/webhooks`. Chain: API key → Link header → a webhook's stored filter → `POST …/{id}/test` queues a background job → `dblink` sends the token to the collaborator (lab page). |
 | REST-INS-04 | Insane | REST | Error-based + Second-order | MySQL | Read the code of the staff-only coupon (an internal coupon that is active; codes are random per lab instance). | Way in: only the deprecated v1 document (`/api/docs/openapi-v1.json`) describes `POST /api/v1/orders/{number}/returns`. Chain: API key and an order number → v1 stores a reason → `GET /api/v2/returns/{rma}` concatenates it and shows MySQL's XPath error. |
+| SOAP-VH-01 | Very Hard | SOAP | WHERE | MySQL | Make the trade price feed list products that are not released yet (`is_released = 0`). | Layered defences (an XML gateway that decodes character references and CDATA, no DTDs, 40 characters per element) and a quirk: the gateway reads bytes as UTF-8 while the parser honours a UTF-16 encoding declaration. |
+| SOAP-VH-02 | Very Hard | SOAP | Boolean blind | PostgreSQL | Sign in to the shop as `administrator`. There is a pending password reset for that account; its token (20 lowercase letters and digits) is in `password_resets` (`user_id = 1`). Recover it, open `/account/reset-password?token=…`, choose a new password and sign in. | A weak oracle (a `nx:DuplicateMessage` fault or success; errors read as success) in a SOAP header (`wsa:MessageID`), behind WS-Security, a `urn:uuid:` prefix and 120 characters. |
+| SOAP-VH-03 | Very Hard | SOAP | UNION | SQLite | Read the e-mail address and phone number of the customer Dana Whitfield. | An unusual way in (rpc/encoded section-5 `href` references, resolved after the SKU check) and a quirk: the engine (SQLite) has to be recognised first. |
+| SOAP-VH-04 | Very Hard | SOAP | Error-based | MySQL | Make a fault disclose the database account the service uses. | A weak oracle (generic faults) until the `nx:Diagnostics` header, declared only in the WSDL binding, asks for details; a PO-number check that anchors only at the start. |
+| SOAP-INS-01 | Insane | SOAP | Out-of-band + Second-order | PostgreSQL | Make the database send the production API key of the Helpdesk Sync integration (it starts with `hdsync_prod_`) to your collaborator (`your collaborator domain`). | Way in: `ScheduleCollection` is in ReturnsService's WSDL but not on its page. Chain: Suppliers page (sandbox account) → OpenReturn stores carrier instructions → ScheduleCollection queues the planner → `dblink` sends the key to the collaborator (lab page). |
+| SOAP-INS-02 | Insane | SOAP | Second-order + Error-based | MySQL | Read the administrator's pending password-reset token (in `password_resets`, `user_id = 1`). | Way in: the WSDL's `wsdl:service` has a second port, `/soap/InvoiceService/reconcile`. Chain: SubmitInvoice stores line references → ReconcileInvoice on the second port concatenates them and shows MySQL's XPath error. |
+| SOAP-INS-03 | Insane | SOAP | Second-order + Boolean blind | MySQL | Sign in to the shop as `administrator`. There is a pending password reset for that account; its token (20 lowercase letters and digits) is in `password_resets` (`user_id = 1`). Recover it, open `/account/reset-password?token=…`, choose a new password and sign in. | Way in: a fault for an unknown SOAPAction lists `PreviewPriceChange`, in neither the WSDL nor the page. Chain: SubmitPriceChange stores a reason → PreviewPriceChange answers `withinPolicy` → token → reset page. |
+| SOAP-INS-04 | Insane | SOAP | Engine-specific + UNION | SQL Server ¹ | Read the production API key of the Helpdesk Sync integration (it starts with `hdsync_prod_`). Where it is stored is part of the lab. | Way in: TransferService's WSDL imports `?wsdl=internal`, which describes `ListTransferManifests`. Chain: the imported WSDL → a fault's driver message (SQL Server) → UNION over `sys.tables`, then the key. |
 
 ## Engine differences at a glance
 

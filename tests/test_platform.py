@@ -20,7 +20,7 @@ def test_every_lab_has_a_documented_vulnerability_and_secure_counterpart():
 
     # The catalogue is loaded from labs/<lab-id>/lab-manifest.yaml: one folder per lab, id = folder name.
     folders = sorted(p.parent.name for p in catalog.labs_dir().glob("*/lab-manifest.yaml"))
-    assert folders == sorted(lab.id for lab in catalog.LABS) and len(folders) == 56
+    assert folders == sorted(lab.id for lab in catalog.LABS) and len(folders) == 64
     assert [lab.order for lab in catalog.LABS] == list(range(1, len(catalog.LABS) + 1))
     for lab in catalog.LABS:
         m = yaml.safe_load((catalog.labs_dir() / lab.id / "lab-manifest.yaml").read_text(encoding="utf-8"))

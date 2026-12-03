@@ -14,7 +14,8 @@
     <tbody>
       <tr><td class="mono">InventoryService</td><td>Store stock, catalogue listings, product search and availability. No sign-in.</td><td><a class="mono" href="/soap/InventoryService?wsdl">?wsdl</a></td></tr>
       <tr><td class="mono">ReplenishmentService</td><td>Replenishment plans and shipment confirmations. WS-Security UsernameToken on every request.</td><td><a class="mono" href="/soap/ReplenishmentService?wsdl">?wsdl</a></td></tr>
-    </tbody>
+      {% for name, spec in (more_services or {}).items() %}<tr><td class="mono"><a href="/soap/{{ name }}">{{ name }}</a></td><td>{{ spec.summary }}</td><td><a class="mono" href="/soap/{{ name }}?wsdl">?wsdl</a></td></tr>
+      {% endfor %}    </tbody>
   </table>
   <p class="small muted" style="margin-bottom:0">Endpoint: <span class="mono">{{ base }}/soap/&lt;service&gt;</span>. SOAP 1.1 (<span class="mono">text/xml</span> with a <span class="mono">SOAPAction</span> header) and, for InventoryService, SOAP 1.2 (<span class="mono">application/soap+xml</span>).</p>
 </section>

@@ -13,7 +13,7 @@ import pytest
 
 PREFIX = {"rest": "REST", "soap": "SOAP", "graphql": "GQL"}
 CATEGORY = {"rest": "rest-api", "soap": "soap-api", "graphql": "graphql-api"}
-BUILT = ("rest",)  # API types whose 8 hard labs are in the catalogue
+BUILT = ("rest", "soap")  # API types whose 8 hard labs are in the catalogue
 
 
 def _hard():
