@@ -136,3 +136,120 @@ def test_developers_page_is_linked_from_every_shop_page(env):
     page = c.get("/developers").get_data(as_text=True)
     for text in ("/api/openapi.json", "/api/docs/", "X-HTTP-Method-Override", "/api/v2/batch"):
         assert text in page, text
+
+
+# ---------------------------------------------------------------------- SOAP
+SOAP11 = "http://schemas.xmlsoap.org/soap/envelope/"
+SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
+INV = "urn:nexamart:supplier:inventory:2024"
+REP = "urn:nexamart:supplier:replenishment:2024"
+WSSE = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"
+WSU = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd"
+
+
+def _soap(c, service: str, action: str, body: str, header: str = "", prolog: str = ""):
+    ns = INV if service == "InventoryService" else REP
+    env = (f'{prolog}<soap:Envelope xmlns:soap="{SOAP11}" xmlns:inv="{INV}" xmlns:rep="{REP}" xmlns:wsse="{WSSE}" '
+           f'xmlns:wsu="{WSU}">{header}<soap:Body>{body}</soap:Body></soap:Envelope>')
+    return c.post(f"/soap/{service}", data=env.encode(),
+                  headers={"Content-Type": "text/xml; charset=utf-8", "SOAPAction": f'"{ns}#{action}"'})
+
+
+def _token(nonce: str, password: str = "NxSandbox-2024", digest: bool = False, created: str = "") -> str:
+    kind = "PasswordDigest" if digest else "PasswordText"
+    return ("<soap:Header><wsse:Security><wsse:UsernameToken><wsse:Username>sandbox.supplier</wsse:Username>"
+            f'<wsse:Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#{kind}">'
+            f"{password}</wsse:Password><wsse:Nonce>{nonce}</wsse:Nonce><wsu:Created>{created}</wsu:Created>"
+            "</wsse:UsernameToken></wsse:Security></soap:Header>")
+
+
+def test_soap_services_publish_wsdls_and_the_suppliers_page_leads_to_them(env):
+    import xml.etree.ElementTree as ET
+
+    c = _client(env, "SOAP-02")
+    W = "{http://schemas.xmlsoap.org/wsdl/}"
+    r = c.get("/soap/InventoryService?wsdl")
+    assert r.status_code == 200 and r.mimetype == "text/xml"
+    doc = ET.fromstring(r.data)
+    ops = [o.get("name") for o in doc.find(f"{W}portType").findall(f"{W}operation")]
+    assert ops == ["GetStoreStock", "Search", "SearchArchive", "ListCatalogue", "FindProducts", "CheckAvailability"]
+    assert [b.get("name") for b in doc.findall(f"{W}binding")] == ["InventoryServiceSoap", "InventoryServiceSoap12"]
+    assert f'soapAction="{INV}#SearchArchive"' in r.get_data(as_text=True)
+    rep = c.get("/soap/ReplenishmentService?WSDL").get_data(as_text=True)
+    assert 'targetNamespace="urn:nexamart:supplier:ext:2024"' in rep and 'ref="ext:trackingRef"' in rep
+    assert "UsernameToken" in rep
+    page = c.get("/soap/InventoryService").get_data(as_text=True)
+    assert "CheckAvailability" in page and "?wsdl" in page
+    suppliers = c.get("/suppliers").get_data(as_text=True)
+    for text in ("sandbox.supplier", "NxSandbox-2024", "/soap/InventoryService?wsdl", "/soap/ReplenishmentService?wsdl"):
+        assert text in suppliers, text
+    assert 'href="/suppliers"' in c.get("/").get_data(as_text=True)
+
+
+def test_soap_parser_refuses_dtds_and_entities_but_takes_character_references_and_cdata(env):
+    c = _client(env, "SOAP-02")
+    ok = _soap(c, "InventoryService", "Search", "<inv:Search><inv:term>&#65;ur<![CDATA[evo]]></inv:term></inv:Search>")
+    assert ok.status_code == 200 and ok.mimetype == "text/xml" and b"<inv:brand>Aurevo</inv:brand>" in ok.data
+    for prolog in ('<!DOCTYPE x [<!ENTITY a "Aurevo">]>',
+                   '<!DOCTYPE x SYSTEM "http://127.0.0.1:9/x.dtd">',
+                   '<!DOCTYPE x [<!ENTITY a SYSTEM "file:///etc/passwd">]>',
+                   '<!DOCTYPE x [<!ENTITY a "aa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;">]>'):
+        r = _soap(c, "InventoryService", "Search", "<inv:Search><inv:term>x</inv:term></inv:Search>", prolog=prolog)
+        assert r.status_code == 500 and b"<faultcode>soap:Client</faultcode>" in r.data, prolog
+        assert b"DTDs and entity declarations are not accepted" in r.data and b"root:" not in r.data, prolog
+
+
+def test_soap_versions_actions_and_faults(env):
+    c = _client(env, "SOAP-02")
+    body = "<inv:Search><inv:term>Aurevo</inv:term></inv:Search>"
+    env12 = f'<env:Envelope xmlns:env="{SOAP12}" xmlns:inv="{INV}"><env:Body>{body}</env:Body></env:Envelope>'
+    r = c.post("/soap/InventoryService", data=env12, headers={"Content-Type": f'application/soap+xml; action="{INV}#Search"'})
+    assert r.status_code == 200 and r.mimetype == "application/soap+xml" and SOAP12.encode() in r.data
+    r = c.post("/soap/InventoryService", data=env12, headers={"Content-Type": "text/xml", "SOAPAction": ""})
+    assert r.status_code == 500 and b"soap:VersionMismatch" in r.data
+    r = c.post("/soap/InventoryService", data=env12, headers={"Content-Type": f'application/soap+xml; action="{INV}#Nope"'})
+    assert r.status_code == 400 and b"env:Sender" in r.data and b"Unknown action" in r.data
+    assert b"Unknown SOAPAction" in _soap(c, "InventoryService", "Nope", body).data
+    assert b"does not take a Search element" in _soap(c, "InventoryService", "CheckAvailability", body).data
+    assert c.post("/soap/InventoryService", data="{}", content_type="application/json").status_code == 415
+    assert c.get("/soap/NoSuchService").status_code == 404
+    unqualified = (f'<soap:Envelope xmlns:soap="{SOAP11}"><soap:Body><Search xmlns="{INV}"><term>Aurevo</term></Search>'
+                   "</soap:Body></soap:Envelope>")
+    r = c.post("/soap/InventoryService", data=unqualified, headers={"Content-Type": "text/xml"})  # no SOAPAction: by element
+    assert r.status_code == 200 and b"Aurevo" in r.data
+    r = _soap(c, "InventoryService", "CheckAvailability", "<inv:CheckAvailability><inv:sku>AUD-10013'</inv:sku></inv:CheckAvailability>")
+    assert b"input filter" in r.data
+    r = _soap(c, "InventoryService", "CheckAvailability", "<inv:CheckAvailability><inv:sku>AUD-10013</inv:sku></inv:CheckAvailability>")
+    assert b"<inv:available>true</inv:available>" in r.data
+
+
+def test_ws_security_is_required_and_nonces_are_single_use(env):
+    import base64
+    import hashlib
+    import os
+
+    c = _client(env, "SOAP-02")
+    body = "<rep:GetReplenishmentPlan><rep:storeCode>BOS-SEA</rep:storeCode></rep:GetReplenishmentPlan>"
+    r = _soap(c, "ReplenishmentService", "GetReplenishmentPlan", body)
+    assert b"<faultcode>wsse:InvalidSecurity</faultcode>" in r.data
+    nonce = base64.b64encode(os.urandom(16)).decode()
+    r = _soap(c, "ReplenishmentService", "GetReplenishmentPlan", body, _token(nonce, password="wrong"))
+    assert b"<faultcode>wsse:FailedAuthentication</faultcode>" in r.data
+    nonce = base64.b64encode(os.urandom(16)).decode()
+    r = _soap(c, "ReplenishmentService", "GetReplenishmentPlan", body, _token(nonce))
+    assert r.status_code == 200 and b"GetReplenishmentPlanResponse" in r.data
+    r = _soap(c, "ReplenishmentService", "GetReplenishmentPlan", body, _token(nonce))
+    assert b"The nonce has already been used" in r.data
+    raw, created = os.urandom(16), "2026-01-01T00:00:00Z"
+    digest = base64.b64encode(hashlib.sha1(raw + created.encode() + b"NxSandbox-2024").digest()).decode()
+    r = _soap(c, "ReplenishmentService", "GetReplenishmentPlan", body,
+              _token(base64.b64encode(raw).decode(), digest, digest=True, created=created))
+    assert r.status_code == 200, r.data
+    shipment = ('<rep:ConfirmShipment xmlns:ext="urn:nexamart:supplier:ext:2024"><rep:poNumber>PO-1</rep:poNumber>'
+                "<rep:storeCode>BOS-SEA</rep:storeCode><rep:sku>AUD-10013</rep:sku><rep:quantity>1</rep:quantity>{ref}"
+                "</rep:ConfirmShipment>")
+    tok = lambda: _token(base64.b64encode(os.urandom(16)).decode())  # noqa: E731
+    r = _soap(c, "ReplenishmentService", "ConfirmShipment", shipment.format(ref="<rep:trackingRef>1Z9</rep:trackingRef>"), tok())
+    assert b"<rep:trackingSubscribed>false</rep:trackingSubscribed>" in r.data  # only read in the extension namespace
+    r = _soap(c, "ReplenishmentService", "ConfirmShipment", shipment.format(ref="<ext:trackingRef>1Z9</ext:trackingRef>"), tok())
+    assert b"<rep:trackingSubscribed>true</rep:trackingSubscribed>" in r.data

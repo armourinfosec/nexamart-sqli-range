@@ -1,20 +1,20 @@
 # Lab catalogue
 
-32 labs: 30 run by default and 2 need the optional SQL Server profile. 9 of them are API labs (REST), taught
-through the shop's own mobile API; see [API labs](#api-labs).
+40 labs: 37 run by default and 3 need the optional SQL Server profile. 17 of them are API labs (9 REST, 8 SOAP),
+taught through the shop's own APIs; see [API labs](#api-labs).
 
 | Level | Count | Typical shape |
 |---|---|---|
-| Beginner | 10 | One injection point, visible results or errors, basic techniques |
-| Intermediate | 12 | Several parameters, sign-in required, blind techniques, data extraction |
-| Advanced | 10 | Second-order, multi-step workflows, little or no feedback, engine-specific behaviour |
+| Beginner | 13 | One injection point, visible results or errors, basic techniques |
+| Intermediate | 15 | Several parameters, sign-in required, blind techniques, data extraction |
+| Advanced | 12 | Second-order, multi-step workflows, little or no feedback, engine-specific behaviour |
 
 | Engine | Labs |
 |---|---|
-| MySQL 8.4 | 21 |
-| PostgreSQL 16 | 7 |
-| SQLite 3 | 2 |
-| SQL Server 2022 (optional) | 2 |
+| MySQL 8.4 | 25 |
+| PostgreSQL 16 | 9 |
+| SQLite 3 | 3 |
+| SQL Server 2022 (optional) | 3 |
 
 The source of truth is `labs/<lab-id>/lab-manifest.yaml`, one folder per lab (the folder name is the lab id). Each lab page in the academy shows the scenario, prerequisites,
 learning objectives, progressive hints and a full, step-by-step **solution walkthrough** with working payloads, with
@@ -56,8 +56,19 @@ instance values such as the collaborator domain or marker string filled in. The 
 | REST-07 | Review pagination cursor | REST API · UNION | Advanced | PostgreSQL | `GET /api/v2/products/{id}/reviews` · `cursor` (`after_id`) | Dana Whitfield's e-mail and phone were returned |
 | REST-08 | Coupon checks through the batch endpoint | REST API · Boolean blind | Advanced | MySQL | `POST /api/v2/batch` → `GET /api/v2/coupons/check` · `code` | A session exists for `administrator` |
 | REST-09 | Ticket subjects and article suggestions | REST API · Second-order | Advanced | MySQL | `POST /api/v2/support/tickets/{number}` (`X-HTTP-Method-Override: PATCH`) → `…/suggestions` · `subject` | Dana Whitfield's e-mail and phone were returned |
+| SOAP-01 | Store stock from the WSDL | SOAP API · WHERE | Beginner | MySQL | `InventoryService` `GetStoreStock` · `storeCode` | Stock from a non-public location was returned |
+| SOAP-02 | The archive search behind a SOAPAction | SOAP API · UNION | Beginner | SQLite | `InventoryService` `SearchArchive` (SOAPAction) · `term` | The database returned the instance's random marker |
+| SOAP-03 | Catalogue listing over SOAP 1.2 | SOAP API · WHERE | Beginner | MySQL | `InventoryService` `ListCatalogue` (SOAP 1.2) · `category` | The listing returned at least one product with `is_released = 0` |
+| SOAP-04 | Replenishment plan faults | SOAP API · Error-based | Intermediate | SQL Server ¹ | `ReplenishmentService` `GetReplenishmentPlan` · `storeCode` | A SOAP fault disclosed the random lab account name |
+| SOAP-05 | Price-range criteria | SOAP API · UNION | Intermediate | MySQL | `InventoryService` `FindProducts` · `criteria/priceRange/max` | Dana Whitfield's e-mail and phone were returned |
+| SOAP-06 | Availability checks past the XML filter | SOAP API · Boolean blind | Intermediate | PostgreSQL | `InventoryService` `CheckAvailability` · `sku` | A session exists for `administrator` |
+| SOAP-07 | WS-Security nonce replay check | SOAP API · Time-based | Advanced | MySQL | `ReplenishmentService` (any operation) · `wsse:Nonce` | The injected statement ran ≥ threshold |
+| SOAP-08 | Carrier tracking in an extension namespace | SOAP API · Out-of-band | Advanced | PostgreSQL | `ReplenishmentService` `ConfirmShipment` · `ext:trackingRef` | The collaborator received the instance's reset token |
 
 ¹ Optional: set `COMPOSE_PROFILES=mssql` in `.env`, then `./nexamart up`.
+
+The SOAP labs that use ReplenishmentService (SOAP-04, SOAP-07, SOAP-08) sign in with the sandbox supplier account shown on the shop's
+Suppliers page.
 
 Several labs share one objective: **take over the administrator account**. The administrator's password is random
 and never shown. Each instance has a pending password reset for the administrator (`users.id = 1`), stored in
@@ -167,6 +178,25 @@ page (`Authorization: Bearer nxk_…`, for account and support endpoints).
 | REST-07 | UNION | Read Dana Whitfield's e-mail and phone. | Decoding, changing and re-encoding a base64 JSON pagination cursor. |
 | REST-08 | Boolean blind | Take over the administrator. | A batch endpoint whose items skip the edge request policy and carry 20 questions per request. |
 | REST-09 | Second-order | Read Dana Whitfield's e-mail and phone. | `X-HTTP-Method-Override: PATCH`, since the edge refuses `PATCH`. |
+
+### SOAP: the supplier services
+
+`/soap/InventoryService` (no sign-in; SOAP 1.1 and 1.2 bindings) and `/soap/ReplenishmentService` (a WS-Security
+`UsernameToken` on every request; the sandbox supplier account `sandbox.supplier` / `NxSandbox-2024` is on the
+Suppliers page). Each service's WSDL is at `<service>?wsdl`. Way in from the shop: the **Suppliers** page (footer).
+XML is parsed with `defusedxml`: DTDs, entity declarations and external references are refused; character
+references and CDATA sections work.
+
+| ID | Technique | Objective | The API-only skill |
+|---|---|---|---|
+| SOAP-01 | WHERE | List stock of non-public locations. | Reading the WSDL to find an operation no client calls, and writing its envelope. |
+| SOAP-02 | UNION | Return the instance's marker string. | The `SOAPAction` header picks between two operations that share one message. |
+| SOAP-03 | WHERE | List unreleased products. | SOAP 1.2 (envelope namespace, `application/soap+xml`, `action` parameter) reaches a binding without schema checks. |
+| SOAP-04 | Error-based | Make a fault disclose the database account. | SOAP faults as an error oracle, behind a WS-Security `UsernameToken`. |
+| SOAP-05 | UNION | Read Dana Whitfield's e-mail and phone. | A nested complex type from the WSDL schema (`criteria/priceRange/max`). |
+| SOAP-06 | Boolean blind | Take over the administrator. | Character references (`&#x27;`) and CDATA get past a filter on the raw XML text. |
+| SOAP-07 | Time-based | Make the replay check take the threshold. | The WS-Security header itself: a base64 `wsse:Nonce`. |
+| SOAP-08 | Out-of-band | Send the reset token to the collaborator. | XML namespaces: `ext:trackingRef` is read only in its extension namespace. |
 
 ## Engine differences at a glance
 

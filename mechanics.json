@@ -29,13 +29,13 @@
   {
    "name": "lab count",
    "group": "labs",
-   "value": 32,
+   "value": 40,
    "source": "labs/*/lab-manifest.yaml"
   },
   {
    "name": "optional SQL Server labs",
    "group": "labs",
-   "value": 2,
+   "value": 3,
    "source": "labs/*/lab-manifest.yaml"
   },
   {

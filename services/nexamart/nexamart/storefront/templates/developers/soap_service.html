@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} — NexaMart supplier services{% endblock %}
+{% block content %}
+<div class="dev" style="max-width:920px;margin:0 auto">
+<div class="crumbs"><a href="{{ url_for('developers.suppliers') }}">Suppliers</a> › {{ name }}</div>
+<h1>{{ name }}</h1>
+<p>The following operations are supported. For a formal definition, see the <a class="mono" href="/soap/{{ name }}?wsdl">service description (WSDL)</a>.</p>
+<table class="data"><tbody>
+  {% for op, _, _, doc in spec.docs %}<tr><td class="mono">{{ op }}</td><td>{{ doc }}</td></tr>{% endfor %}
+</tbody></table>
+<p class="small muted">Namespace <span class="mono">{{ spec.ns }}</span>. SOAPAction <span class="mono">{{ spec.ns }}#&lt;operation&gt;</span>.{% if spec.auth %} Every request carries a WS-Security UsernameToken.{% endif %}</p>
+</div>
+{% endblock %}

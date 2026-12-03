@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Supplier integration — NexaMart{% endblock %}
+{% block content %}
+{% set base = request.host_url.rstrip('/') %}
+<div class="dev" style="max-width:920px;margin:0 auto">
+<div class="crumbs"><a href="{{ url_for('shop.home') }}">Home</a> › Business › Suppliers</div>
+<h1>Supplier integration</h1>
+<p class="muted">Suppliers and logistics partners connect their warehouse and order systems to NexaMart over SOAP: stock and catalogue sync, availability checks, replenishment plans and shipment confirmations.</p>
+
+<section class="card pad">
+  <h2 style="margin-top:0">Services</h2>
+  <table class="data">
+    <thead><tr><th>Service</th><th>What it does</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">InventoryService</td><td>Store stock, catalogue listings, product search and availability. No sign-in.</td><td><a class="mono" href="/soap/InventoryService?wsdl">?wsdl</a></td></tr>
+      <tr><td class="mono">ReplenishmentService</td><td>Replenishment plans and shipment confirmations. WS-Security UsernameToken on every request.</td><td><a class="mono" href="/soap/ReplenishmentService?wsdl">?wsdl</a></td></tr>
+    </tbody>
+  </table>
+  <p class="small muted" style="margin-bottom:0">Endpoint: <span class="mono">{{ base }}/soap/&lt;service&gt;</span>. SOAP 1.1 (<span class="mono">text/xml</span> with a <span class="mono">SOAPAction</span> header) and, for InventoryService, SOAP 1.2 (<span class="mono">application/soap+xml</span>).</p>
+</section>
+
+<section class="card pad" style="margin-top:18px">
+  <h2 style="margin-top:0">Sandbox partner account</h2>
+  <p>Test your integration with the sandbox account before we issue your production credentials.</p>
+  <table class="data"><tbody>
+    <tr><td>Username</td><td class="mono">{{ sandbox_user }}</td></tr>
+    <tr><td>Password</td><td class="mono">{{ sandbox_password }}</td></tr>
+  </tbody></table>
+  <p class="small muted">Send it in a <span class="mono">wsse:Security</span> header (OASIS WSS 1.0 UsernameToken Profile), as PasswordText or PasswordDigest, with a fresh base64 <span class="mono">wsse:Nonce</span> and a <span class="mono">wsu:Created</span> time. A nonce may be used once.</p>
+</section>
+
+<section class="card pad" style="margin-top:18px">
+  <h2 style="margin-top:0">Example: is a SKU in stock?</h2>
+  <pre>curl {{ base }}/soap/InventoryService \
+  -H 'Content-Type: text/xml; charset=utf-8' \
+  -H 'SOAPAction: "urn:nexamart:supplier:inventory:2024#CheckAvailability"' \
+  --data '&lt;soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"
+     xmlns:inv="urn:nexamart:supplier:inventory:2024"&gt;
+  &lt;soap:Body&gt;&lt;inv:CheckAvailability&gt;&lt;inv:sku&gt;AUD-10013&lt;/inv:sku&gt;&lt;/inv:CheckAvailability&gt;&lt;/soap:Body&gt;
+&lt;/soap:Envelope&gt;'</pre>
+  <p class="small muted" style="margin-bottom:0">Carrier tracking: add <span class="mono">&lt;ext:trackingRef&gt;</span> from the extension schema <span class="mono">urn:nexamart:supplier:ext:2024</span> to <span class="mono">ConfirmShipment</span> and we follow the parcel for you.</p>
+</section>
+</div>
+{% endblock %}

@@ -87,3 +87,75 @@ def tickets(db: Database, user_id: int) -> list[dict]:
 
 def rename_ticket(db: Database, ticket_id: int, subject: str, now) -> None:
     db.execute("UPDATE support_tickets SET subject = %s, updated_at = %s WHERE id = %s", (subject, now, int(ticket_id)))
+
+
+# ---------------------------------------------------------------------- SOAP (supplier inventory sync)
+def store_stock(db: Database, store_code: str) -> list[dict]:
+    return db.query("SELECT s.code AS store_code, s.name AS store, p.sku, i.quantity FROM inventory i "
+                    "JOIN stores s ON s.id = i.store_id JOIN products p ON p.id = i.product_id "
+                    "WHERE s.is_public = 1 AND s.code = %s ORDER BY p.sku " + db.limit(200), (store_code,))
+
+
+def product_search(db: Database, term: str) -> list[dict]:
+    """Search and SearchArchive: released products whose name contains the term."""
+    return db.query("SELECT p.sku, p.name, p.brand FROM products p WHERE p.is_released = 1 AND p.name LIKE %s "
+                    "ORDER BY p.name " + db.limit(25), (f"%{term}%",))
+
+
+def catalogue_list(db: Database, category: str) -> list[dict]:
+    return db.query("SELECT p.id, p.sku, p.name, p.price FROM products p JOIN categories c ON c.id = p.category_id "
+                    "WHERE c.slug = %s AND p.is_released = 1 ORDER BY p.name", (category,))
+
+
+def replenishment_plan(db: Database, store_code: str) -> list[dict]:
+    return db.query("SELECT p.sku, p.name, i.quantity, i.reorder_point FROM inventory i "
+                    "JOIN stores s ON s.id = i.store_id JOIN products p ON p.id = i.product_id "
+                    "WHERE s.code = %s AND i.quantity <= i.reorder_point ORDER BY p.sku", (store_code,))
+
+
+def find_products(db: Database, category: str | None, min_price, max_price) -> list[dict]:
+    sql = ("SELECT p.sku, p.name, p.brand, p.price FROM products p JOIN categories c ON c.id = p.category_id "
+           "WHERE p.is_released = 1")
+    params: list = []
+    if category:
+        sql += " AND c.slug = %s"
+        params.append(category)
+    sql += " AND p.price >= %s AND p.price <= %s ORDER BY p.price, p.id "
+    params += [min_price, max_price]
+    return db.query(sql + db.limit(50), params)
+
+
+def availability(db: Database, sku: str) -> int:
+    row = db.one("SELECT COALESCE(SUM(i.quantity - i.reserved), 0) AS units FROM inventory i "
+                 "JOIN products p ON p.id = i.product_id JOIN stores s ON s.id = i.store_id "
+                 "WHERE s.is_public = 1 AND p.sku = %s", (sku,))
+    return int((row or {}).get("units") or 0)
+
+
+def nonce_seen(db: Database, nonce: str) -> bool:
+    row = db.one("SELECT COUNT(*) AS seen FROM audit_logs WHERE action = 'wss.nonce' AND details = %s", (nonce,))
+    return bool(int((row or {}).get("seen") or 0))
+
+
+def record_nonce(db: Database, username: str, nonce: str, ip: str, now) -> None:
+    db.insert("audit_logs", {"actor_user_id": None, "actor_name": username[:80], "action": "wss.nonce",
+                             "entity": "soap", "entity_id": None, "ip_address": ip[:45], "details": nonce[:255],
+                             "created_at": now})
+
+
+def tracking_known(db: Database, tracking_ref: str) -> bool:
+    row = db.one("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'shipment.tracking' AND details = %s",
+                 (tracking_ref,))
+    return bool(int((row or {}).get("n") or 0))
+
+
+def record_tracking(db: Database, username: str, po_number: str, tracking_ref: str, now) -> None:
+    db.insert("audit_logs", {"actor_user_id": None, "actor_name": username[:80], "action": "shipment.tracking",
+                             "entity": "purchase_order", "entity_id": po_number[:40], "ip_address": None,
+                             "details": tracking_ref[:255], "created_at": now})
+
+
+def store_and_product(db: Database, store_code: str, sku: str) -> bool:
+    row = db.one("SELECT COUNT(*) AS n FROM stores s, products p WHERE s.code = %s AND p.sku = %s",
+                 (store_code, sku))
+    return bool(int((row or {}).get("n") or 0))

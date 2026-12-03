@@ -55,7 +55,7 @@
         <p>Everyday tech, home and lifestyle essentials — delivered fast, with 30-day returns and real people on our support team.</p></div>
       <div><h4>Shop</h4>{% for c in nav_categories[:5] %}<a href="{{ url_for('shop.products', category=c.slug) }}">{{ c.name }}</a>{% endfor %}</div>
       <div><h4>Help</h4><a href="{{ url_for('support.home') }}">Help Center</a><a href="{{ url_for('shop.track') }}">Track your order</a><a href="{{ url_for('support.tickets') }}">Support tickets</a><a href="{{ url_for('support.help_search', q='returns') }}">Returns</a></div>
-      <div><h4>Business</h4><a href="{{ url_for('shop.price_list') }}">Trade price list</a><a href="{{ url_for('account.register') }}">Open an account</a><a href="{{ url_for('support.help_search', q='invoic') }}">Invoicing</a><a href="{{ url_for('developers.developers') }}">Developers</a></div>
+      <div><h4>Business</h4><a href="{{ url_for('shop.price_list') }}">Trade price list</a><a href="{{ url_for('account.register') }}">Open an account</a><a href="{{ url_for('support.help_search', q='invoic') }}">Invoicing</a><a href="{{ url_for('developers.developers') }}">Developers</a><a href="{{ url_for('developers.suppliers') }}">Suppliers</a></div>
     </div>
     <div class="legal"><span>© {{ year }} NexaMart Retail Group. All rights reserved.</span><span>Privacy · Terms · Accessibility</span></div>
   </div>

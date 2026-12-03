@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Supplier services — NexaMart{% endblock %}
+{% block content %}
+<div class="dev" style="max-width:920px;margin:0 auto">
+<h1>Supplier services</h1>
+<p class="muted">SOAP services for NexaMart suppliers and logistics partners. See <a href="{{ url_for('developers.suppliers') }}">Supplier integration</a>.</p>
+<ul>{% for name in services %}<li><a class="mono" href="/soap/{{ name }}">{{ name }}</a> · <a class="mono" href="/soap/{{ name }}?wsdl">WSDL</a></li>{% endfor %}</ul>
+</div>
+{% endblock %}

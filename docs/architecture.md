@@ -56,7 +56,7 @@ Inside the application image everything sits under `/srv`: the package in `/srv/
 | `services/nexamart/nexamart/db/engines.py` | `Database`: a connection factory for MySQL (PyMySQL), PostgreSQL (psycopg 3), SQLite and SQL Server (pymssql). It has secure helpers (`query`, `one`, `execute`, `insert`, `limit`) and the deliberately unsafe `raw()` used only by vulnerable modules. |
 | `services/nexamart/nexamart/db/schema.py` | One table definition rendered as DDL for each engine. `cd services/nexamart && python3 -m nexamart.db.schema` writes `db/schema/<engine>.sql` there. |
 | `services/nexamart/nexamart/db/seed.py`, `loader.py` | Deterministic synthetic data and the loader that creates the schema and inserts it. |
-| `labs/<lab-id>/lab-manifest.yaml` | The 32 labs' data (API labs add `technique`, `api` and `application.entry_point`): story, objective, route and parameter, completion condition and validator key, evidence, hints, walkthrough, accounts, source-to-sink notes, root cause, remediation, reset notes. |
+| `labs/<lab-id>/lab-manifest.yaml` | The 40 labs' data (API labs add `technique`, `api` and `application.entry_point`): story, objective, route and parameter, completion condition and validator key, evidence, hints, walkthrough, accounts, source-to-sink notes, root cause, remediation, reset notes. |
 | `services/nexamart/nexamart/labs/catalog.py` | Loads and validates the manifests into `Lab` objects (`LABS`, `get()`), plus the category vocabulary. |
 | `services/nexamart/nexamart/labs/reset_cli.py` | `./nexamart reset [<lab-id>]`: the academy's Reset lab action from the command line. |
 | `services/nexamart/nexamart/labs/provisioner.py` | Engine controllers (`SQLiteControl`, `MySQLControl`, `PostgresControl`, `MSSQLControl`), templates, per-lab databases and accounts, secret rotation, the live store. |
@@ -66,7 +66,7 @@ Inside the application image everything sits under `/srv`: the package in `/srv/
 | `services/nexamart/nexamart/storefront/` | The shop: request context, views, templates, procedural product art. |
 | `services/nexamart/nexamart/storefront/repositories/` | **Secure** parameterised queries, used everywhere by default. |
 | `services/nexamart/nexamart/storefront/vulnerable/` | **Intentionally vulnerable** queries, registered with `@vulnerability(...)`. |
-| `services/nexamart/nexamart/storefront/api/` | The shop's APIs, served on the shop's port: the mobile REST API (`rest.py`, `/api/v1`, `/api/v2`, OpenAPI documents in `openapi.py`, `/api/docs/`), helpers for API keys and JSON errors (`__init__.py`) and the pages that lead to them (`pages.py`: `/developers`). |
+| `services/nexamart/nexamart/storefront/api/` | The shop's APIs, served on the shop's port: the mobile REST API (`rest.py`, `/api/v1`, `/api/v2`, OpenAPI documents in `openapi.py`, `/api/docs/`), the supplier SOAP services (`soap.py`, `/soap/<service>`, WSDLs in `wsdl.py`), helpers for API keys and JSON errors (`__init__.py`) and the pages that lead to them (`pages.py`: `/developers`, `/suppliers`). |
 | `services/nexamart/nexamart/academy/` | Dashboard, lab pages, collaborator viewer, environment page, background provisioning and out-of-band polling. |
 | `services/nexamart/nexamart/oast/server.py` | The collaborator (standard library only). |
 | `services/nexamart/nexamart/wsgi.py` | Gunicorn entry points `storefront_app()` and `academy_app()`. |
@@ -74,7 +74,7 @@ Inside the application image everything sits under `/srv`: the package in `/srv/
 
 ## The shop's APIs
 
-The API labs (`category` `rest-api`; the technique taught is the manifest's `technique`) run through APIs that are
+The API labs (`category` `rest-api` or `soap-api`; the technique taught is the manifest's `technique`) run through APIs that are
 part of the shop itself. They are ordinary Flask routes of the storefront, so the gateway's `location /` on the
 shop's port serves them; there is no extra port or container.
 
@@ -85,10 +85,19 @@ shop's port serves them; there is no extra port or container.
   `X-HTTP-Method-Override`). The edge request policy (`edge_policy`) checks direct coupon checks only;
   `POST /api/v2/batch` dispatches its GET items through the shop's own WSGI stack, with the caller's cookie and a
   `nexamart.batch` marker, so they skip that policy. XML bodies are parsed with `defusedxml` with DTDs forbidden.
+- **SOAP** (`storefront/api/soap.py`): `/soap/InventoryService` (SOAP 1.1 and 1.2 bindings, no sign-in) and
+  `/soap/ReplenishmentService` (WS-Security `UsernameToken`, PasswordText or PasswordDigest, single-use base64
+  nonce; the sandbox account is on `/suppliers`). WSDLs at `<service>?wsdl` (`wsdl.py`). The SOAP version comes from
+  the content type (`text/xml` with `SOAPAction`, `application/soap+xml` with `action`), which must match the
+  envelope namespace; the action selects the operation (two operations share `inv:Search`). XML is parsed with
+  `defusedxml` (`forbid_dtd`, `forbid_entities`, `forbid_external`); character references and CDATA work. Errors
+  are SOAP faults (Client/Server, or Sender/Receiver in 1.2), with the database message in `detail` only while a lab
+  with detailed errors is bound. `ConfirmShipment` reads `ext:trackingRef` only in the extension namespace and
+  processes it in a background thread after the response, like the order export.
 - API paths (`/api/`, `/soap/`, `/graphql`) skip the page form CSRF token and the page-only hooks (visitor greeting,
   campaign attribution), and get JSON answers for 400, 403, 404, 405, 413 and 500, and for database errors (the engine
   message only in `detail`, and only while a lab with detailed errors is bound).
-- Each API lab is one registered vulnerable function (`vulnerable/api_rest.py`) with a parameterised twin
+- Each API lab is one registered vulnerable function (`vulnerable/api_rest.py`, `api_soap.py`) with a parameterised twin
   (`repositories/api.py`), dispatched through `ctx.vuln(feature)` like every page. The validators are the existing
   ones. An API lab whose technique is `oob` counts as out-of-band (`Lab.is_oob`) for the collaborator timer and panel.
 

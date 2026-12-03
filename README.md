@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/banner.png" alt="NexaMart SQLi Range — a SQL injection training range with 32 labs across MySQL, PostgreSQL, SQLite and SQL Server" width="100%">
+  <img src=".github/banner.png" alt="NexaMart SQLi Range — a SQL injection training range with 40 labs across MySQL, PostgreSQL, SQLite and SQL Server" width="100%">
 </p>
 
 # NexaMart SQLi Range
@@ -19,7 +19,7 @@ It has two separate web applications:
 
 | Interface | Address | What it is |
 |---|---|---|
-| **NexaMart** (the shop) | <http://127.0.0.1:8380> | A realistic fictional e-commerce site: catalogue, search, product pages, basket and checkout, customer accounts, order history, support portal, a back office and the mobile REST API behind its apps. It shows no lab names, hints or warnings. |
+| **NexaMart** (the shop) | <http://127.0.0.1:8380> | A realistic fictional e-commerce site: catalogue, search, product pages, basket and checkout, customer accounts, order history, support portal, a back office, the mobile REST API behind its apps and the SOAP services its suppliers use. It shows no lab names, hints or warnings. |
 | **SQLi Range academy** (the training dashboard) | <http://127.0.0.1:8390> | Lab catalogue, objectives, hints, solution walkthroughs, launch and reset controls, progress tracking and a local out-of-band "collaborator" log. |
 
 Each lab runs the whole shop against **its own isolated database** on its intended engine (MySQL, PostgreSQL,
@@ -76,7 +76,7 @@ The address applies to that run only: it is never written to `.env` or any other
 address always returns the range to 127.0.0.1. The launcher refuses `0.0.0.0`, hostnames and addresses that are not
 on this computer. `./nexamart status` shows the address the range is actually running on.
 
-Optional SQL Server labs (MSS-01, MSS-02, large x86-64 image): set `COMPOSE_PROFILES=mssql` in `.env`, then
+Optional SQL Server labs (MSS-01, MSS-02, SOAP-04, large x86-64 image): set `COMPOSE_PROFILES=mssql` in `.env`, then
 `./nexamart up`.
 
 To try the shop and the SQLite lab without Docker (Python 3.11+ with Flask and PyYAML installed):
@@ -88,8 +88,8 @@ python3 -m pytest -q tests        # runs the parts of the test suite that need n
 
 ## Labs
 
-32 labs: 10 Beginner, 12 Intermediate and 10 Advanced. By engine: 21 MySQL, 7 PostgreSQL, 2 SQLite and 2 optional
-SQL Server. 9 of them are [API labs](#api-labs).
+40 labs: 13 Beginner, 15 Intermediate and 12 Advanced. By engine: 25 MySQL, 9 PostgreSQL, 3 SQLite and 3 optional
+SQL Server. 17 of them are [API labs](#api-labs).
 
 | Class | Labs |
 |---|---|
@@ -102,23 +102,27 @@ SQL Server. 9 of them are [API labs](#api-labs).
 | Second-order | SEC-01 stored username → password change · SEC-02 saved search → account dashboard |
 | Engine-specific | SQL-01 SQLite `sqlite_master` enumeration (plus the PostgreSQL and SQL Server labs above) |
 | REST API | REST-01 retired v1 endpoint · REST-02 region header · REST-03 JSON array · REST-04 content-type switch · REST-05 field selection · REST-06 undocumented kiosk endpoint · REST-07 pagination cursor · REST-08 batch endpoint · REST-09 method override |
+| SOAP API | SOAP-01 operation from the WSDL · SOAP-02 SOAPAction · SOAP-03 SOAP 1.2 binding · SOAP-04 fault details (optional) · SOAP-05 complex type · SOAP-06 character references and CDATA · SOAP-07 WS-Security nonce · SOAP-08 extension namespace |
 
 The full table with routes, parameters and completion conditions is in [docs/lab-catalog.md](docs/lab-catalog.md).
 Step-by-step walkthroughs are in the academy, on each lab's page.
 
 ## API labs
 
-The shop has the API a real retailer would, and API labs teach SQL injection through it. The API is part of the
-shop and is served on the shop's own port (<http://127.0.0.1:8380>): no extra port or container.
+The shop has the APIs a real retailer would, and API labs teach SQL injection through them. The APIs are part of
+the shop and are served on the shop's own port (<http://127.0.0.1:8380>): no extra port or container.
 
 | API | Entry point | Documentation | Way in from the shop |
 |---|---|---|---|
 | REST, the NexaMart mobile API | `/api/v2` (current), `/api/v1` (deprecated, still live) | OpenAPI 3 at `/api/openapi.json`; `/api/docs/` lists the published files | **Developers** page (footer), and the **API key** on the account page |
+| SOAP, the supplier services | `/soap/InventoryService`, `/soap/ReplenishmentService` (WS-Security) | a WSDL per service at `<service>?wsdl` | **Suppliers** page (footer), with the sandbox supplier account |
 
 Each API lab's category is its API type, and its technique (WHERE, UNION, error-based, blind, time-based,
 out-of-band, second-order or engine-specific) is a second badge on its card and page. Each one needs a skill only that
-API type has: an old version still live, header parameters, typed JSON bodies, switching the content type, field
-selection, undocumented endpoints, encoded cursors, batch requests and method overrides.
+API type has: for REST an old version still live, header parameters, typed JSON bodies, switching the content
+type, field selection, undocumented endpoints, encoded cursors, batch requests and method overrides; for SOAP the
+WSDL, SOAPAction, SOAP 1.1 and 1.2, faults, complex types, character references and CDATA, WS-Security headers and
+namespaces. SOAP XML is parsed with DTDs and entities refused.
 
 | Lab | Level | Technique | Engine |
 |---|---|---|---|
@@ -131,6 +135,14 @@ selection, undocumented endpoints, encoded cursors, batch requests and method ov
 | REST-07 Review pagination cursor | Advanced | UNION | PostgreSQL |
 | REST-08 Coupon checks through the batch endpoint | Advanced | Boolean blind | MySQL |
 | REST-09 Ticket subjects and article suggestions | Advanced | Second-order | MySQL |
+| SOAP-01 Store stock from the WSDL | Beginner | WHERE | MySQL |
+| SOAP-02 The archive search behind a SOAPAction | Beginner | UNION | SQLite |
+| SOAP-03 Catalogue listing over SOAP 1.2 | Beginner | WHERE | MySQL |
+| SOAP-04 Replenishment plan faults | Intermediate | Error-based | SQL Server (optional) |
+| SOAP-05 Price-range criteria | Intermediate | UNION | MySQL |
+| SOAP-06 Availability checks past the XML filter | Intermediate | Boolean blind | PostgreSQL |
+| SOAP-07 WS-Security nonce replay check | Advanced | Time-based | MySQL |
+| SOAP-08 Carrier tracking in an extension namespace | Advanced | Out-of-band | PostgreSQL |
 
 To work on an API lab, press **Launch** in the academy, then send the shop tab's `nexamart_session` cookie with every
 request (`curl -b 'nexamart_session=…'`, or Burp Suite). Without it the API answers from the live store, not from
@@ -148,7 +160,7 @@ services/nexamart/          the shared Python image: Dockerfile, requirements.tx
   nexamart/db/              engine adapters, schema, deterministic synthetic seed data
   nexamart/labs/            catalogue loader, provisioner, validators, training state, launch tickets
   nexamart/storefront/      the NexaMart shop
-    api/                    the shop's APIs (REST: /api/v1, /api/v2, OpenAPI documents) and the Developers page
+    api/                    the shop's APIs (REST: /api/v1, /api/v2; SOAP: /soap/<service>, WSDLs) and their pages
     repositories/           secure, parameterised data access (the comparison implementations)
     vulnerable/             intentionally vulnerable queries, one registered function per lab
   nexamart/academy/         the training dashboard
