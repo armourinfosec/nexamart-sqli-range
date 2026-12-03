@@ -20,7 +20,7 @@ def test_every_lab_has_a_documented_vulnerability_and_secure_counterpart():
 
     # The catalogue is loaded from labs/<lab-id>/lab-manifest.yaml: one folder per lab, id = folder name.
     folders = sorted(p.parent.name for p in catalog.labs_dir().glob("*/lab-manifest.yaml"))
-    assert folders == sorted(lab.id for lab in catalog.LABS) and len(folders) == 48
+    assert folders == sorted(lab.id for lab in catalog.LABS) and len(folders) == 56
     assert [lab.order for lab in catalog.LABS] == list(range(1, len(catalog.LABS) + 1))
     for lab in catalog.LABS:
         m = yaml.safe_load((catalog.labs_dir() / lab.id / "lab-manifest.yaml").read_text(encoding="utf-8"))
@@ -165,11 +165,11 @@ def test_academy_uses_the_shared_layout(env):
 
     labs = a.get("/").get_data(as_text=True)
     assert '<section class="hero">' in labs and 'class="ring"' in labs and "labs solved" in labs
-    assert labs.count('class="bar-line"') == len(catalog.CATEGORIES) + 3
+    assert labs.count('class="bar-line"') == len(catalog.CATEGORIES) + len(catalog.DIFFICULTY_ORDER)
     assert 'class="chip on"' in labs and "All categories" in labs and 'placeholder="Search labs, routes, CWE…"' in labs
-    cards = re.findall(r'<a class="card lab-card" href="/labs/([A-Z]+-\d+)"', labs)
+    cards = re.findall(r'<a class="card lab-card" href="/labs/([A-Z]+(?:-[A-Z]+)?-\d+)"', labs)
     assert cards == [lab.id for lab in catalog.LABS], "one flat grid in lab order"
-    for badge in ("b-cat", "b-cwe", "b-beginner", "b-intermediate", "b-advanced"):
+    for badge in ("b-cat", "b-cwe", "b-beginner", "b-intermediate", "b-advanced", "b-very-hard", "b-insane"):
         assert badge in labs
     assert re.search(r'class="badge b-(not_started|in_progress|solved)"', labs)  # status badge on available labs
     # Every card's status badge matches its engine: "Unavailable" exactly when that engine is not running here.

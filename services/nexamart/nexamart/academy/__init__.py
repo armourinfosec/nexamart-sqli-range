@@ -147,6 +147,8 @@ def create_app(settings: Settings, state: StateStore, provisioner: Provisioner, 
                 "storefront_url": settings.storefront_url, "fill": fill, "running_lab": running,
                 "oast_enabled": oast.enabled, "oast_ready": shell_cache["oast"], "cat_short": view.CATEGORY_SHORT,
                 "status_label": view.STATUS_LABEL, "diff_class": view.DIFF_CLASS, "engine_short": view.ENGINE_SHORT,
+                "levels": list(catalog.DIFFICULTY_ORDER), "not_disclosed": view.NOT_DISCLOSED,
+                "held_back_note": view.HELD_BACK,
                 "api_names": catalog.API_NAMES}
 
     @app.template_filter("html")
@@ -340,7 +342,8 @@ def create_app(settings: Settings, state: StateStore, provisioner: Provisioner, 
         engines = provisioner.refresh_availability()
         exts = provisioner.controls["postgres"].extensions() if engines.get("postgres") else []
         return render_template("environment.html", engines=engines, settings=settings, oast_ok=oast.healthy(),
-                               pg_extensions=exts, specs=vulnerable.all_specs())
+                               pg_extensions=exts, specs=vulnerable.all_specs(),
+                               hard_labs={lab.id for lab in catalog.LABS if lab.hard})
 
     # ------------------------------------------------------------------ background work
     def background():

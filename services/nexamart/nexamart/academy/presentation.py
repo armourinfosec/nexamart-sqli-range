@@ -31,7 +31,11 @@ CATEGORY_SHORT = {
     "graphql-api": "GraphQL API",
 }
 STATUS_LABEL = {"not_started": "Not started", "in_progress": "In progress", "solved": "Solved"}
-DIFF_CLASS = {"Beginner": "b-beginner", "Intermediate": "b-intermediate", "Advanced": "b-advanced"}
+DIFF_CLASS = {"Beginner": "b-beginner", "Intermediate": "b-intermediate", "Advanced": "b-advanced",
+              "Very Hard": "b-very-hard", "Insane": "b-insane"}
+NOT_DISCLOSED = "Not disclosed at this level: finding it is part of the lab."
+HELD_BACK = ("Very Hard and Insane labs show this once you have solved the lab or opened the solution walkthrough: "
+             "it names the way in.")
 ENGINE_SHORT = {"mysql": "MySQL", "postgres": "PostgreSQL", "sqlite": "SQLite", "mssql": "SQL Server"}
 
 # ---------------------------------------------------------------------- status and progress
@@ -71,11 +75,13 @@ def catalog_rows(state, availability: dict) -> list[dict]:
             "lab": lab, "order": order, "status": lab_status(lab.id, prog),
             "category_name": CATEGORY_SHORT[lab.category], "engine_name": ENGINE_SHORT[lab.engine],
             "technique_name": CATEGORY_SHORT.get(lab.technique, ""),
+            "technique_names": [CATEGORY_SHORT[t] for t in (lab.techniques or ([lab.technique] if lab.technique else []))],
             "available": bool(availability.get(lab.engine)),
             "ready": inst.get("status") == "ready",
             "running": bool(running and running["lab_id"] == lab.id),
-            "search": " ".join([lab.id, lab.title, lab.summary, lab.route, lab.parameter, " ".join(lab.cwe),
-                                CATEGORY_SHORT[lab.category], CATEGORY_SHORT.get(lab.technique, ""),
+            "search": " ".join([lab.id, lab.title, lab.summary, lab.route, "" if lab.hard else lab.parameter,
+                                " ".join(lab.cwe), CATEGORY_SHORT[lab.category], lab.difficulty,
+                                " ".join(CATEGORY_SHORT[t] for t in (lab.techniques or ([lab.technique] if lab.technique else []))),
                                 catalog.API_NAMES.get(lab.api, ""), lab.entry_point, ENGINE_SHORT[lab.engine]]).lower(),
         })
     return rows

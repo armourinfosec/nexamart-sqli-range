@@ -20,6 +20,7 @@ from pathlib import Path
 import yaml
 
 BEGINNER, INTERMEDIATE, ADVANCED = "Beginner", "Intermediate", "Advanced"
+VERY_HARD, INSANE = "Very Hard", "Insane"  # templates/hard-labs.md: API labs only, above Advanced
 
 CATEGORIES = {
     "where": ("SQL injection in WHERE clauses", "Change what a filter selects: hidden rows, other users' data, authentication."),
@@ -42,7 +43,8 @@ CATEGORIES = {
 API_CATEGORIES = {"rest-api": "rest", "soap-api": "soap", "graphql-api": "graphql"}
 API_NAMES = {"rest": "REST", "soap": "SOAP", "graphql": "GraphQL"}
 
-DIFFICULTY_ORDER = {BEGINNER: 0, INTERMEDIATE: 1, ADVANCED: 2}
+DIFFICULTY_ORDER = {BEGINNER: 0, INTERMEDIATE: 1, ADVANCED: 2, VERY_HARD: 3, INSANE: 4}
+HARD_LEVELS = (VERY_HARD, INSANE)
 ENGINES = ("mysql", "postgres", "sqlite", "mssql")
 
 
@@ -88,11 +90,18 @@ class Lab:
     technique: str = ""     # API labs: the existing category whose technique the lab uses
     api: str = ""           # API labs: rest | soap | graphql
     entry_point: str = ""   # API labs: base URL, WSDL or GraphQL endpoint, as a path on the shop
+    techniques: list[str] = field(default_factory=list)  # every technique the lab uses (Insane chains: two or more)
+    solution_script: str = ""  # Very Hard and Insane: labs/<id>/solve.py, shown at the end of the walkthrough
 
     @property
     def is_oob(self) -> bool:
         """Out-of-band: judged by the collaborator (the oob category, or an API lab using that technique)."""
         return self.category == "oob" or self.technique == "oob"
+
+    @property
+    def hard(self) -> bool:
+        """Very Hard and Insane: the lab page does not name the vulnerable parameter (templates/hard-labs.md)."""
+        return self.difficulty in HARD_LEVELS
 
     @property
     def vuln_id(self) -> str:
@@ -137,6 +146,18 @@ def _lab(path: Path) -> Lab:
             raise ManifestError(f"{path}: an API lab needs api, an existing technique and application.entry_point")
     elif m.get("technique") or m.get("api"):
         raise ManifestError(f"{path}: technique and api are for API labs only")
+    techniques = list(m.get("techniques") or ([m["technique"]] if m.get("technique") else []))
+    if any(t not in CATEGORIES or t in API_CATEGORIES for t in techniques) or \
+            (m.get("technique") and techniques[0] != m["technique"]):
+        raise ManifestError(f"{path}: techniques must start with technique and name existing categories")
+    if m["difficulty"] in HARD_LEVELS:
+        if m["category"] not in API_CATEGORIES:
+            raise ManifestError(f"{path}: Very Hard and Insane labs are API labs")
+        if m["difficulty"] == INSANE and len(set(techniques)) < 2:
+            raise ManifestError(f"{path}: an Insane lab's chain uses at least two techniques")
+        if not (path.parent / "solve.py").is_file():
+            raise ManifestError(f"{path}: Very Hard and Insane labs ship labs/<id>/solve.py")
+    script = path.parent / "solve.py"
     app, done = m["application"], m["completion"]
     accounts = list(m.get("accounts") or [])
     return Lab(
@@ -155,6 +176,7 @@ def _lab(path: Path) -> Lab:
         remediation=m.get("remediation", ""), accounts=accounts,
         reset_procedure=(m.get("reset") or {}).get("procedure", ""),
         technique=m.get("technique", "") or "", api=m.get("api", "") or "", entry_point=app.get("entry_point", "") or "",
+        techniques=techniques, solution_script=script.read_text(encoding="utf-8") if script.is_file() else "",
     )
 
 

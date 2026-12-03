@@ -112,6 +112,34 @@ shop's port serves them; there is no extra port or container.
   (`repositories/api.py`), dispatched through `ctx.vuln(feature)` like every page. The validators are the existing
   ones. An API lab whose technique is `oob` counts as out-of-band (`Lab.is_oob`) for the collaborator timer and panel.
 
+## Very Hard and Insane labs
+
+The two levels above Advanced (`templates/hard-labs.md`) are API labs only; `catalog.py` enforces it, and that an
+Insane lab's `techniques` name at least two categories and that every such lab ships `labs/<lab-id>/solve.py`.
+
+- **REST** (`storefront/api/rest_hard.py`, blueprint `api_hard` under `/api`): `GET /api/v2/app-config`,
+  `POST /api/v2/alerts/price-drop`, `POST /api/v2/imports/price-match` (`text/csv`, dry runs only),
+  `POST /api/v2/checkout/quote` (`Idempotency-Key`), `POST /api/v2/account/addresses/default`,
+  `GET /api/v2/account/pickup-options` (beta, behind the app-config flag), `GET|POST /api/v2/reports/saved` and
+  `GET /api/v2/reports/saved/{id}/run` (analysts; described on the back office's Reports page),
+  `GET|POST /api/v2/account/webhooks` and `POST …/{id}/test` (beta, linked from `GET /api/v2/account`'s `Link`
+  header), `POST /api/v1/orders/{number}/returns` (in the v1 document only) and `GET /api/v2/returns/{rma}`.
+  `GET /api/v2/products` with `Accept: application/vnd.nexamart.v3+json` is the v3 preview (`products_v3`).
+- `storefront/api/hard_common.py` holds what several of them share: the edge rule sets (`BODY_RULES` on raw bodies,
+  `HEADER_RULES` on header values, `QUERY_TEXT_RULES` on GraphQL documents), RFC 9457 problem answers and
+  `run_later()`, which runs a background job on its own connection to the lab database after the response (as the
+  order export does). The rule sets apply in the vulnerable and the secure build alike.
+- Vulnerable functions are in `vulnerable/api_rest_hard.py`, their parameterised twins in `repositories/api_hard.py`.
+  The validators `reset_token_disclosed`, `kb_key_disclosed`, `customer_record_disclosed`, `staff_coupon_disclosed`
+  and the collaborator check `oast_kb_key` (`labs/runtime.py`) were added for these labs.
+- The lab page does not name the parameter or the query context (`Lab.hard`), and shows the data flow, root cause and
+  source only once the lab is solved or the walkthrough opened; the dashboard search and the Environment page's
+  register leave the parameter out too.
+- Tests: `tests/test_labs.py` runs each `solve.py` in process (`solve(shop, args)` on a Flask test client) against
+  the vulnerable build (solved) and the secure build (not solved); `tests/test_hard_gateway.py` (Suite 2) runs it as
+  a separate process through the test copy's gateway; `tests/test_hard_labs.py` checks the catalogue rules, the two
+  levels on the dashboard and what the lab pages hold back.
+
 ## How a request reaches a lab
 
 1. **Launch.** On a lab page, `POST /labs/<id>/launch` calls `Provisioner.ensure()` and issues a ticket:

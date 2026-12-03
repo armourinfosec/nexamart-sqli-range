@@ -167,6 +167,42 @@ def _slow_statement(run: LabRun, result: RawResult, inputs) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------------- Very Hard and Insane: a secret came back
+def _returned(run: LabRun, result: RawResult, inputs, *values: str) -> bool:
+    """Every value is in what the vulnerable query returned (its rows or its error text), and none was typed in."""
+    values = tuple(v for v in values if v)
+    if not values or any(_echoed(v, inputs) for v in values):
+        return False
+    blob = "\n".join(_cells(result)) if result.ok else ""
+    if result.error:
+        blob += "\n" + str(result.error.engine_message)
+    return all(v in blob for v in values)
+
+
+def _reset_token_disclosed(run: LabRun, result: RawResult, inputs) -> str | None:
+    if _returned(run, result, inputs, run.secrets.get("reset_token", "")):
+        return "The query returned the administrator's password-reset token"
+    return None
+
+
+def _kb_key_disclosed(run: LabRun, result: RawResult, inputs) -> str | None:
+    if _returned(run, result, inputs, run.secrets.get("kb_key", "")):
+        return "The query returned the Helpdesk Sync production API key"
+    return None
+
+
+def _customer_record_disclosed(run: LabRun, result: RawResult, inputs) -> str | None:
+    if _returned(run, result, inputs, run.secrets.get("target_email", ""), run.secrets.get("target_phone", "")):
+        return "The query returned Dana Whitfield's e-mail address and phone number"
+    return None
+
+
+def _staff_coupon_disclosed(run: LabRun, result: RawResult, inputs) -> str | None:
+    if _returned(run, result, inputs, run.secrets.get("internal_coupon", "")):
+        return "The query returned the staff-only coupon code"
+    return None
+
+
 ROW_VALIDATORS: dict[str, Callable[[LabRun, RawResult, list], str | None]] = {
     "unreleased_rows": _unreleased_rows,
     "internal_store_rows": _internal_store_rows,
@@ -178,6 +214,10 @@ ROW_VALIDATORS: dict[str, Callable[[LabRun, RawResult, list], str | None]] = {
     "kb_key_rows": _kb_key_rows,
     "error_discloses_db_user": _error_discloses_db_user,
     "slow_statement": _slow_statement,
+    "reset_token_disclosed": _reset_token_disclosed,
+    "kb_key_disclosed": _kb_key_disclosed,
+    "customer_record_disclosed": _customer_record_disclosed,
+    "staff_coupon_disclosed": _staff_coupon_disclosed,
 }
 
 
@@ -222,10 +262,11 @@ def check_oast(lab: catalog.Lab, inst: dict, interactions: list[dict]) -> str | 
     if lab.validator == "oast_lookup":
         first = mine[-1]
         return f"Collaborator received a {first.get('type', 'DNS').upper()} interaction for {sec.get('collab_domain')}"
-    if lab.validator == "oast_secret":
-        token = sec.get("reset_token", "")
+    if lab.validator in ("oast_secret", "oast_kb_key"):
+        token = sec.get("reset_token" if lab.validator == "oast_secret" else "kb_key", "")
         for i in mine:
             hay = " ".join(str(i.get(k, "")) for k in ("extracted", "qname", "path", "query", "host", "detail")).lower()
             if token and token.lower() in hay:
-                return f"Collaborator received the reset token via {i.get('type', 'dns').upper()}"
+                what = "reset token" if lab.validator == "oast_secret" else "Helpdesk Sync production API key"
+                return f"Collaborator received the {what} via {i.get('type', 'dns').upper()}"
     return None

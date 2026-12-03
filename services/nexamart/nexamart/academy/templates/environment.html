@@ -45,7 +45,7 @@
 <section class="card card-pad table-scroll">
   <h2>Vulnerability register</h2>
   <table class="tbl"><thead><tr><th>ID</th><th>Engine</th><th>Route · parameter</th><th>CWE</th></tr></thead><tbody>
-  {% for s in specs %}<tr><td><a href="{{ url_for('lab_page', lab_id=s.lab) }}"><code>{{ s.id }}</code></a></td><td class="small">{{ engine_labels[s.engine] }}</td><td class="small"><code>{{ s.route }}</code> · {{ s.parameter }}</td><td class="small">{{ s.cwe|join(', ') }}</td></tr>{% endfor %}
+  {% for s in specs %}<tr><td><a href="{{ url_for('lab_page', lab_id=s.lab) }}"><code>{{ s.id }}</code></a></td><td class="small">{{ engine_labels[s.engine] }}</td><td class="small">{% if s.lab in hard_labs %}<span class="muted">Not disclosed (Very Hard and Insane labs)</span>{% else %}<code>{{ s.route }}</code> · {{ s.parameter }}{% endif %}</td><td class="small">{{ s.cwe|join(', ') }}</td></tr>{% endfor %}
   </tbody></table>
 </section>
 {% endblock %}

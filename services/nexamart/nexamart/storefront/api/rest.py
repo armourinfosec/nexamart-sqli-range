@@ -19,6 +19,7 @@ from ..repositories import orders as orders_repo
 from ..repositories.accounts import now
 from . import bearer_user, error, plain, plain_rows
 from . import openapi
+from .rest_hard import account_links, products_v3, wants_v3
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -113,6 +114,8 @@ def _product_out(r: dict) -> dict:
 
 @bp.get("/v2/products")
 def products():
+    if wants_v3():  # the v3 preview (media type versioning, see the changelog)
+        return products_v3()
     ctx = g.ctx
     category = request.args.get("category") or None
     if category and not SLUG.fullmatch(category):
@@ -332,7 +335,7 @@ def account():
     if problem is not None:
         return problem
     return _json({k: plain(user.get(k)) for k in ("id", "username", "email", "first_name", "last_name",
-                                                   "loyalty_tier", "created_at")})
+                                                   "loyalty_tier", "created_at")}, headers={"Link": account_links()})
 
 
 @bp.get("/v2/account/orders")

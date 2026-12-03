@@ -10,7 +10,7 @@
     {% if not engine_ok %}<span class="badge b-unavailable">Unavailable</span>{% else %}<span data-lab-status-badge class="badge b-{{ status }}">{{ status_label[status] }}</span>{% endif %}
     {% if launch %}<span class="badge b-active">Running</span>{% endif %}
     <span class="badge b-cat">{{ cat_short[lab.category] }}</span>
-    {% if lab.technique %}<span class="badge b-cat">{{ cat_short[lab.technique] }}</span>{% endif %}
+    {% for t in (lab.techniques or ([lab.technique] if lab.technique else [])) %}<span class="badge b-cat">{{ cat_short[t] }}</span>{% endfor %}
     <span class="badge {{ diff_class[lab.difficulty] }}">{{ lab.difficulty }}</span>
     {% for c in lab.cwe %}<span class="badge b-cwe">{{ c }}</span>{% endfor %}
     <span class="badge b-cat">{{ engine_labels[lab.engine] }}</span>
@@ -37,8 +37,8 @@
         {% endif %}
         <dt>Application route</dt><dd><code>{{ lab.route }}</code></dd>
         <dt>Feature</dt><dd>{{ feature }}</dd>
-        <dt>Vulnerable input</dt><dd>{{ lab.parameter }}</dd>
-        <dt>Query context</dt><dd>{{ lab.query_context }}</dd>
+        <dt>Vulnerable input</dt><dd>{% if lab.hard %}{{ not_disclosed }}{% else %}{{ lab.parameter }}{% endif %}</dd>
+        <dt>Query context</dt><dd>{% if lab.hard %}{{ not_disclosed }}{% else %}{{ lab.query_context }}{% endif %}</dd>
         <dt>Completion condition</dt><dd>{{ lab.success }}</dd>
         <dt>Evidence</dt><dd>{{ evidence }}</dd>
         <dt>Database engine</dt><dd>{{ engine_labels[lab.engine] }}{% if lab.optional %} (optional profile){% endif %}</dd>
@@ -101,13 +101,15 @@
           {% endif %}
         </div>
       </details>
+      {% set reveal = not lab.hard or prog.solution_viewed or prog.first_solved_at %}
+      {% set held_back %}<p class="muted" style="margin:0">{{ held_back_note }}</p>{% endset %}
       <details class="section">
         <summary>Source-to-sink data flow</summary>
-        <div><ol class="clean">{% for step in flow %}<li>{{ step }}</li>{% endfor %}</ol></div>
+        <div>{% if reveal %}<ol class="clean">{% for step in flow %}<li>{{ step }}</li>{% endfor %}</ol>{% else %}{{ held_back }}{% endif %}</div>
       </details>
       <details class="section">
         <summary>Root cause and remediation</summary>
-        <div>
+        <div>{% if not reveal %}{{ held_back }}{% else %}
           <h3>Root cause</h3><p>{{ root_cause }}</p>
           <h3>Remediation</h3><p>{{ remediation }}</p>
           {% if spec %}
@@ -116,16 +118,16 @@
             <dt>Secure reference</dt><dd><code>{{ spec.secure }}</code></dd>
             <dt>CWE</dt><dd>{{ spec.cwe|join(', ') }}</dd>
           </dl>
-          {% endif %}
+          {% endif %}{% endif %}
         </div>
       </details>
       <details class="section">
         <summary>Vulnerable and secure implementation (source)</summary>
-        <div>
+        <div>{% if not reveal %}{{ held_back }}{% else %}
           <p class="small muted">Both code paths ship in NexaMart. The vulnerable one runs only while this lab is launched in vulnerable mode; the patched build and every other lab use the parameterised version.</p>
           {% for c in code %}
           <div class="code-block"><div class="file">{{ c.label }} — {{ c.file }}:{{ c.start }}-{{ c.end }}</div><pre><code>{{ c.code }}</code></pre></div>
-          {% else %}<p class="muted">Source excerpts are unavailable.</p>{% endfor %}
+          {% else %}<p class="muted">Source excerpts are unavailable.</p>{% endfor %}{% endif %}
         </div>
       </details>
       <details class="section">

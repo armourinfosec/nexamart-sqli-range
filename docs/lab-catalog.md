@@ -1,21 +1,23 @@
 # Lab catalogue
 
-48 labs: 43 run by default and 5 need the optional SQL Server profile. 25 of them are API labs (9 REST, 8 SOAP,
-8 GraphQL),
-taught through the shop's own APIs; see [API labs](#api-labs).
+56 labs: 50 run by default and 6 need the optional SQL Server profile. 33 of them are API labs (17 REST, 8 SOAP,
+8 GraphQL), taught through the shop's own APIs; see [API labs](#api-labs). 8 of the API labs are
+[Very Hard and Insane](#very-hard-and-insane-labs).
 
 | Level | Count | Typical shape |
 |---|---|---|
 | Beginner | 15 | One injection point, visible results or errors, basic techniques |
 | Intermediate | 18 | Several parameters, sign-in required, blind techniques, data extraction |
 | Advanced | 15 | Second-order, multi-step workflows, little or no feedback, engine-specific behaviour |
+| Very Hard | 4 | API labs: at least two of layered defences, a weak oracle, a quirk to identify, an unusual way in |
+| Insane | 4 | API labs: a chain of three or more steps and two or more techniques; finding the way in is part of it |
 
 | Engine | Labs |
 |---|---|
-| MySQL 8.4 | 28 |
-| PostgreSQL 16 | 11 |
-| SQLite 3 | 4 |
-| SQL Server 2022 (optional) | 5 |
+| MySQL 8.4 | 32 |
+| PostgreSQL 16 | 13 |
+| SQLite 3 | 5 |
+| SQL Server 2022 (optional) | 6 |
 
 The source of truth is `labs/<lab-id>/lab-manifest.yaml`, one folder per lab (the folder name is the lab id). Each lab page in the academy shows the scenario, prerequisites,
 learning objectives, progressive hints and a full, step-by-step **solution walkthrough** with working payloads, with
@@ -73,6 +75,14 @@ instance values such as the collaborator domain or marker string filled in. The 
 | GQL-06 | Order history since a date | GraphQL API · Time-based | Advanced | SQL Server ¹ | `POST /graphql` `me { orders(placedAfter:) }` · `DateTime` scalar | The injected statement ran ≥ threshold |
 | GQL-07 | Stock audit with introspection off | GraphQL API · Error-based | Advanced | PostgreSQL | `POST /graphql` `stockAudit` · `warehouse` | A GraphQL error disclosed the random lab account name |
 | GQL-08 | Product search filter as JSON | GraphQL API · UNION | Advanced | SQL Server ¹ | `POST /graphql` `productSearch` · `filter.brand.like` (JSON) | A session exists for `administrator` |
+| REST-VH-01 | Price-drop alerts behind the edge rules | REST API · Boolean blind | Very Hard | MySQL | `POST /api/v2/alerts/price-drop` · not disclosed (part of the lab) | An authenticated session exists in this lab instance for the administrator account. |
+| REST-VH-02 | Sorting in the v3 preview | REST API · Error-based | Very Hard | PostgreSQL | `GET /api/v2/products (v3 preview)` · not disclosed (part of the lab) | A response of this lab instance contained Dana Whitfield's e-mail address and phone number, which you did not send. |
+| REST-VH-03 | Price-match import file | REST API · Engine-specific | Very Hard | SQLite | `POST /api/v2/imports/price-match` · not disclosed (part of the lab) | A response of this lab instance contained the Helpdesk Sync production API key, which you did not send. |
+| REST-VH-04 | Idempotency keys on order quotes | REST API · Time-based | Very Hard | SQL Server ¹ | `POST /api/v2/checkout/quote` · not disclosed (part of the lab) | An authenticated session exists in this lab instance for the administrator account. |
+| REST-INS-01 | Pickup finder behind a feature flag | REST API · Boolean blind + Second-order | Insane | MySQL | `/api/` · found during the lab | An authenticated session exists in this lab instance for the administrator account. |
+| REST-INS-02 | Saved reports in the analyst API | REST API · Second-order + UNION | Insane | MySQL | `/api/` · found during the lab | A response of this lab instance contained the Helpdesk Sync production API key, which you did not send. |
+| REST-INS-03 | Webhook test deliveries | REST API · Out-of-band + Second-order | Insane | PostgreSQL | `/api/` · found during the lab | The collaborator received a DNS lookup or connection carrying this instance's reset token. |
+| REST-INS-04 | Returns through the retired v1 API | REST API · Error-based + Second-order | Insane | MySQL | `/api/docs/` · found during the lab | A response of this lab instance contained the active internal coupon's code, which you did not send. |
 
 ¹ Optional: set `COMPOSE_PROFILES=mssql` in `.env`, then `./nexamart up`.
 
@@ -227,6 +237,21 @@ are limited to ten a minute per browser session, counted per HTTP request. Datab
 | GQL-06 | Time-based | Make the order-history query take the threshold. | A custom `DateTime` scalar that checks only the start of its value. |
 | GQL-07 | Error-based | Make an error disclose the database account. | Recovering the schema from field suggestions with introspection off. |
 | GQL-08 | UNION | Take over the administrator. | A `JSON`-typed argument takes an object (`{"like": …}`) where the client sends a string. |
+
+## Very Hard and Insane labs
+
+API labs above Advanced (`templates/hard-labs.md`). The lab page does not name the vulnerable parameter or the query context, and keeps the data flow, root cause and source back until the lab is solved or the walkthrough opened. Each walkthrough ends with the complete solution script `labs/<lab-id>/solve.py`; `tests/test_labs.py` runs it in process against the vulnerable build (solved) and the patched build (not solved), and `tests/test_hard_gateway.py` runs it as a separate process through the gateway.
+
+| ID | Level | API | Techniques | Engine | Objective | What makes it hard |
+|---|---|---|---|---|---|---|
+| REST-VH-01 | Very Hard | REST | Boolean blind | MySQL | Sign in to the shop as `administrator`. There is a pending password reset for that account; its token (20 lowercase letters and digits) is in `password_resets` (`user_id = 1`). Recover it, open `/account/reset-password?token=…`, choose a new password and sign in. | Layered defences (edge rules on the raw body, an ASCII SKU check), a weak oracle (201 or 404) and a quirk: NFKC normalisation after the checks turns full-width characters into SQL. |
+| REST-VH-02 | Very Hard | REST | Error-based | PostgreSQL | Read the e-mail address and phone number of the customer Dana Whitfield. | An unusual way in (the v3 preview, selected by `Accept` media type, named only in the changelog), layered defences (no whitespace, quotes, commas or colons in the sort field) and PostgreSQL quirks (`/**/`, `$$…$$`, a failing `CAST`). |
+| REST-VH-03 | Very Hard | REST | Engine-specific | SQLite | Read the production API key of the Helpdesk Sync integration (it starts with `hdsync_prod_`). Where it is stored is part of the lab. | An unusual way in (a CSV import file), layered defences (formula guard, 64-character SKU, dry run only) and a quirk: the engine (SQLite) has to be recognised first. |
+| REST-VH-04 | Very Hard | REST | Time-based | SQL Server ¹ | Sign in to the shop as `administrator`. There is a pending password reset for that account; its token (20 lowercase letters and digits) is in `password_resets` (`user_id = 1`). Recover it, open `/account/reset-password?token=…`, choose a new password and sign in. | A weak oracle (the quote never changes: timing only) and layered defences (header rules against comments, `;`, delay functions, `xp_`, `UNION`); SQL Server's `EXEC('WAI'+'TFOR …')` gets past them. |
+| REST-INS-01 | Insane | REST | Boolean blind + Second-order | MySQL | Sign in to the shop as `administrator`. There is a pending password reset for that account; its token (20 lowercase letters and digits) is in `password_resets` (`user_id = 1`). Recover it, open `/account/reset-password?token=…`, choose a new password and sign in. | Way in: a beta flag in `GET /api/v2/app-config` (with an API key) names the undocumented `/api/v2/account/pickup-options`. Chain: account page (API key) → app-config → default address stored by `POST /api/v2/account/addresses/default` → pickup-options yes/no → token → reset page. |
+| REST-INS-02 | Insane | REST | Second-order + UNION | MySQL | Read the production API key of the Helpdesk Sync integration (it starts with `hdsync_prod_`). Where it is stored is part of the lab. | Way in: a role-only feature: the analyst's back-office Reports page documents the saved-reports API. Chain: sign in as the analyst → API key → `POST /api/v2/reports/saved` stores a region → `GET …/{id}/run` concatenates it: UNION over `information_schema`, then the key. |
+| REST-INS-03 | Insane | REST | Out-of-band + Second-order | PostgreSQL | Make the database send the administrator's pending password-reset token (in `password_resets`, `user_id = 1`) to your collaborator (`your collaborator domain`). | Way in: the `Link` header of `GET /api/v2/account` points at the beta `/api/v2/account/webhooks`. Chain: API key → Link header → a webhook's stored filter → `POST …/{id}/test` queues a background job → `dblink` sends the token to the collaborator (lab page). |
+| REST-INS-04 | Insane | REST | Error-based + Second-order | MySQL | Read the code of the staff-only coupon (an internal coupon that is active; codes are random per lab instance). | Way in: only the deprecated v1 document (`/api/docs/openapi-v1.json`) describes `POST /api/v1/orders/{number}/returns`. Chain: API key and an order number → v1 stores a reason → `GET /api/v2/returns/{rma}` concatenates it and shows MySQL's XPath error. |
 
 ## Engine differences at a glance
 

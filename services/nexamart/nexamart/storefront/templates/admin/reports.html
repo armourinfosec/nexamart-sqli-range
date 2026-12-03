@@ -22,4 +22,12 @@
     <div class="chart-labels">{% for k in monthly %}<span>{{ k[5:] }}</span>{% endfor %}</div>
   </section>
 </div>
+<section class="card pad" style="margin-top:18px" id="saved-reports-api">
+  <h3>Saved reports in the mobile API</h3>
+  <p class="muted small">Analysts can save a regional report once and run it from scripts or the analytics app.
+    Authenticate with the API key on your <a href="{{ url_for('account.dashboard') }}">account page</a> as a bearer token.</p>
+  <pre class="small">POST /api/v2/reports/saved          {"name": "Texas", "metric": "revenue", "region": "TX"}
+GET  /api/v2/reports/saved          your saved reports
+GET  /api/v2/reports/saved/{id}/run revenue and orders by category for the region</pre>
+</section>
 {% endblock %}

@@ -3,7 +3,8 @@ implementation; resets restore the original state.
 
 Exploits mirror the walkthroughs in ``nexamart/labs/catalog.py``. For the two slowest blind extractions (time-based)
 the test proves the oracle and then completes the takeover with the token read from the lab state, to keep the run
-short; every other lab is solved end to end exactly as a learner would.
+short; every other lab is solved end to end exactly as a learner would. A Very Hard or Insane lab's exploit is the
+complete solution script it ships (``labs/<lab-id>/solve.py``), run in this process against the lab in both modes.
 """
 from __future__ import annotations
 
@@ -491,6 +492,62 @@ def x_gql08(env, c, inst, mode):
     takeover(env, "GQL-08", token, mode)
 
 
+# ---------------------------------------------------------------------- Very Hard and Insane: the shipped scripts
+class FlaskShop:
+    """The solution scripts' ``Shop`` interface on a Flask test client (the client keeps the cookies)."""
+
+    def __init__(self, client):
+        self.client = client
+
+    def request(self, method, path, body=None, headers=None):
+        r = self.client.open(path, method=method, data=body, headers=headers or {})
+        return r.status_code, {k.lower(): v for k, v in r.headers.items()}, r.get_data(as_text=True)
+
+
+def load_solution(lab_id: str):
+    """labs/<lab-id>/solve.py, the complete solution script shown at the end of the lab's walkthrough."""
+    import importlib.util
+
+    from nexamart.labs import catalog
+
+    path = catalog.labs_dir() / lab_id / "solve.py"
+    spec = importlib.util.spec_from_file_location("solve_" + lab_id.lower().replace("-", "_"), path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def solution_script(lab_id: str):
+    """The exploit of a Very Hard or Insane lab is its shipped solution script, run end to end in this process. On the
+    patched build the script must stop at the step that no longer works (its ``Failed``), or finish with no effect."""
+
+    def exploit(env, c, inst, mode):
+        from types import SimpleNamespace
+
+        from nexamart.labs import catalog
+
+        module = load_solution(lab_id)
+        args = SimpleNamespace(shop="", cookie="", collab=inst["secrets"].get("collab_domain", ""))
+        try:
+            module.solve(FlaskShop(c), args)
+        except module.Failed:
+            if mode == "vulnerable":
+                raise
+            return
+        if catalog.get(lab_id).is_oob:  # judged by the collaborator: wait for the academy to see the interaction
+            ac, deadline = env.academy.test_client(), time.monotonic() + 30
+            while time.monotonic() < deadline and not ac.get(f"/labs/{lab_id}/status.json").get_json()["solved"]:
+                time.sleep(1.5)
+
+    return exploit
+
+
+def _hard_lab_ids():
+    from nexamart.labs import catalog
+
+    return [lab.id for lab in catalog.LABS if lab.hard]
+
+
 EXPLOITS = {
     "WHR-01": x_whr01, "WHR-02": x_whr02, "WHR-03": x_whr03, "WHR-04": x_whr04, "WHR-05": x_whr05,
     "UNI-01": x_uni01, "UNI-02": x_uni02, "UNI-03": x_uni03, "UNI-04": x_uni04, "UNI-05": x_uni05,
@@ -503,6 +560,7 @@ EXPLOITS = {
     "SOAP-06": x_soap06, "SOAP-07": x_soap07, "SOAP-08": x_soap08,
     "GQL-01": x_gql01, "GQL-02": x_gql02, "GQL-03": x_gql03, "GQL-04": x_gql04, "GQL-05": x_gql05,
     "GQL-06": x_gql06, "GQL-07": x_gql07, "GQL-08": x_gql08,
+    **{lab_id: solution_script(lab_id) for lab_id in _hard_lab_ids()},
 }
 
 

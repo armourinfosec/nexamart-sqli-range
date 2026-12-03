@@ -89,8 +89,8 @@ python3 -m pytest -q tests        # runs the parts of the test suite that need n
 
 ## Labs
 
-48 labs: 15 Beginner, 18 Intermediate and 15 Advanced. By engine: 28 MySQL, 11 PostgreSQL, 4 SQLite and 5 optional
-SQL Server. 25 of them are [API labs](#api-labs).
+56 labs: 15 Beginner, 18 Intermediate, 15 Advanced, 4 Very Hard and 4 Insane. By engine: 32 MySQL, 13 PostgreSQL, 5 SQLite and 6 optional
+SQL Server. 33 of them are [API labs](#api-labs), 8 of those at the [Very Hard and Insane](#very-hard-and-insane-labs) levels.
 
 | Class | Labs |
 |---|---|
@@ -105,6 +105,7 @@ SQL Server. 25 of them are [API labs](#api-labs).
 | REST API | REST-01 retired v1 endpoint · REST-02 region header · REST-03 JSON array · REST-04 content-type switch · REST-05 field selection · REST-06 undocumented kiosk endpoint · REST-07 pagination cursor · REST-08 batch endpoint · REST-09 method override |
 | SOAP API | SOAP-01 operation from the WSDL · SOAP-02 SOAPAction · SOAP-03 SOAP 1.2 binding · SOAP-04 fault details (optional) · SOAP-05 complex type · SOAP-06 character references and CDATA · SOAP-07 WS-Security nonce · SOAP-08 extension namespace |
 | GraphQL API | GQL-01 hidden field found by introspection · GQL-02 query over GET · GQL-03 aliases past a rate limit · GQL-04 nested field argument · GQL-05 mutation input object · GQL-06 custom DateTime scalar (optional) · GQL-07 suggestions with introspection off · GQL-08 JSON-typed variables (optional) |
+| Very Hard and Insane (API) | REST-VH-01 price-drop alerts behind the edge rules · REST-VH-02 sorting in the v3 preview · REST-VH-03 price-match import file · REST-VH-04 idempotency keys on order quotes · REST-INS-01 pickup finder behind a feature flag · REST-INS-02 saved reports in the analyst API · REST-INS-03 webhook test deliveries · REST-INS-04 returns through the retired v1 API |
 
 The full table with routes, parameters and completion conditions is in [docs/lab-catalog.md](docs/lab-catalog.md).
 Step-by-step walkthroughs are in the academy, on each lab's page.
@@ -156,10 +157,37 @@ refused.
 | GQL-06 Order history since a date | Advanced | Time-based | SQL Server (optional) |
 | GQL-07 Stock audit with introspection off | Advanced | Error-based | PostgreSQL |
 | GQL-08 Product search filter as JSON | Advanced | UNION | SQL Server (optional) |
+| REST-VH-01 Price-drop alerts behind the edge rules | Very Hard | Boolean blind | MySQL |
+| REST-VH-02 Sorting in the v3 preview | Very Hard | Error-based | PostgreSQL |
+| REST-VH-03 Price-match import file | Very Hard | Engine-specific | SQLite |
+| REST-VH-04 Idempotency keys on order quotes | Very Hard | Time-based | SQL Server (optional) |
+| REST-INS-01 Pickup finder behind a feature flag | Insane | Boolean blind + Second-order | MySQL |
+| REST-INS-02 Saved reports in the analyst API | Insane | Second-order + UNION | MySQL |
+| REST-INS-03 Webhook test deliveries | Insane | Out-of-band + Second-order | PostgreSQL |
+| REST-INS-04 Returns through the retired v1 API | Insane | Error-based + Second-order | MySQL |
 
 To work on an API lab, press **Launch** in the academy, then send the shop tab's `nexamart_session` cookie with every
 request (`curl -b 'nexamart_session=…'`, or Burp Suite). Without it the API answers from the live store, not from
 your lab. The lab page names the API and its entry point, and the walkthrough gives every request in full.
+
+## Very Hard and Insane labs
+
+8 API labs sit above Advanced: 4 Very Hard and 4 Insane, 4 of each per API type built so far (REST). They follow the range's rules: deterministic, standard SQL injection plus ordinary app behaviour, no internet.
+
+- **Very Hard**: each lab combines at least two of layered defences, a weak oracle, a quirk you have to identify first, and an unusual way in. Hints stay behind the hint button; the lab page does not name the vulnerable parameter or the query context.
+- **Insane**: a chain of three or more steps using at least two techniques. The lab's own API carries the key step, at least one step goes through a page or another API, finding the way in is part of the lab (an undocumented route, a role-only feature, …), and the secret is revealed only by the last step.
+- The lab page keeps the data flow, root cause and source back until you have solved the lab or opened the walkthrough. Every walkthrough ends with a complete solution script, `labs/<lab-id>/solve.py` (standard library; `--shop`, `--cookie` and, for out-of-band labs, `--collab`), which the tests run end to end.
+
+| Lab | Level | API | Techniques | Engine |
+|---|---|---|---|---|
+| REST-VH-01 Price-drop alerts behind the edge rules | Very Hard | REST | Boolean blind | MySQL |
+| REST-VH-02 Sorting in the v3 preview | Very Hard | REST | Error-based | PostgreSQL |
+| REST-VH-03 Price-match import file | Very Hard | REST | Engine-specific | SQLite |
+| REST-VH-04 Idempotency keys on order quotes | Very Hard | REST | Time-based | SQL Server (optional) |
+| REST-INS-01 Pickup finder behind a feature flag | Insane | REST | Boolean blind + Second-order | MySQL |
+| REST-INS-02 Saved reports in the analyst API | Insane | REST | Second-order + UNION | MySQL |
+| REST-INS-03 Webhook test deliveries | Insane | REST | Out-of-band + Second-order | PostgreSQL |
+| REST-INS-04 Returns through the retired v1 API | Insane | REST | Error-based + Second-order | MySQL |
 
 ## What's inside
 

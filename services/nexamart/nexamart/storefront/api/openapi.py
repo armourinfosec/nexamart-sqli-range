@@ -16,7 +16,7 @@ V2 = {
     "openapi": "3.0.3",
     "info": {
         "title": "NexaMart Mobile API",
-        "version": "2.4.1",
+        "version": "2.5.0",
         "description": "The API behind the NexaMart iOS and Android apps: catalogue, stores, order status, reviews, "
                        "coupons and the customer's support tickets. Account endpoints take the API key shown on "
                        "the customer's account page as a bearer token.",
@@ -130,6 +130,53 @@ V2 = {
             "security": [{"apiKey": []}],
             "parameters": [{"name": "number", "in": "path", "required": True, "schema": {"type": "string"}}],
             "responses": {"200": {"description": "Articles"}, "401": _ERR, "404": _ERR}}},
+        "/app-config": {"get": {
+            "summary": "Remote configuration of the apps (minimum version, feature switches)",
+            "description": "Send the customer's API key to get the feature switches of their account as well.",
+            "responses": {"200": {"description": "Configuration"}}}},
+        "/alerts/price-drop": {"post": {
+            "summary": "Watch a product for a price drop", "security": [{"apiKey": []}],
+            "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["sku"], "properties": {
+                    "sku": {"type": "string", "description": "Letters, digits and hyphens."},
+                    "targetPrice": {"type": "number"}}}}}},
+            "responses": {"201": {"description": "`{\"status\": \"watching\"}`"}, "401": _ERR, "403": _ERR,
+                          "404": _ERR, "422": _ERR}}},
+        "/imports/price-match": {"post": {
+            "summary": "Check a competitor price list for price matching (dry run)", "security": [{"apiKey": []}],
+            "description": "The body is a CSV file with the header `sku,competitor,price` and at most 50 lines. "
+                           "Each line is matched against the catalogue. Committing an import needs a trade account; "
+                           "everyone else gets `dryRun=true`.",
+            "parameters": [_q("dryRun", "Always `true` for customer accounts.", schema={"type": "boolean"})],
+            "requestBody": {"required": True, "content": {"text/csv": {"schema": {"type": "string"}}}},
+            "responses": {"200": {"description": "One result per line"}, "401": _ERR, "403": _ERR, "415": _ERR,
+                          "422": _ERR}}},
+        "/checkout/quote": {"post": {
+            "summary": "Price a basket before checkout (subtotal, shipping, tax)",
+            "description": "Send an `Idempotency-Key` so a retried request is recognised. The quote is the same "
+                           "either way.",
+            "parameters": [{"name": "Idempotency-Key", "in": "header", "required": False,
+                            "description": "A unique key per basket, at most 255 characters.",
+                            "schema": {"type": "string"}}],
+            "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["items"], "properties": {
+                    "items": {"type": "array", "maxItems": 20, "items": {"type": "object", "properties": {
+                        "sku": {"type": "string"}, "qty": {"type": "integer", "minimum": 1, "maximum": 10}}}},
+                    "shipping": {"type": "string", "enum": ["standard", "express"]}}}}}},
+            "responses": {"200": {"description": "Quote"}, "403": _ERR, "422": _ERR}}},
+        "/account/addresses/default": {"post": {
+            "summary": "Change the default delivery address", "security": [{"apiKey": []}],
+            "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                "type": "object", "properties": {
+                    "recipient": {"type": "string", "maxLength": 120}, "line1": {"type": "string", "maxLength": 160},
+                    "city": {"type": "string", "maxLength": 80}, "region": {"type": "string", "maxLength": 80},
+                    "postal_code": {"type": "string", "maxLength": 16}}}}}},
+            "responses": {"200": {"description": "The saved address"}, "401": _ERR, "422": _ERR}}},
+        "/returns/{rma}": {"get": {
+            "summary": "Status of one of the customer's returns", "security": [{"apiKey": []}],
+            "parameters": [{"name": "rma", "in": "path", "required": True, "schema": {"type": "string"},
+                            "description": "Return number, for example `RMA-482913`."}],
+            "responses": {"200": {"description": "Return"}, "401": _ERR, "404": _ERR}}},
     },
 }
 
@@ -143,10 +190,29 @@ V1 = {
             "summary": "List released products", "deprecated": True,
             "parameters": [_q("category", "Category slug."), _q("brand", "Brand name.")],
             "responses": {"200": {"description": "Products"}}}},
+        "/orders/{number}/returns": {"post": {
+            "summary": "Open a return for one of the customer's orders", "deprecated": True,
+            "security": [{"bearer": []}],
+            "parameters": [{"name": "number", "in": "path", "required": True, "schema": {"type": "string"},
+                            "description": "Order number, for example `NX-104233`."}],
+            "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["reason"], "properties": {
+                    "reason": {"type": "string", "minLength": 3, "maxLength": 200}}}}}},
+            "responses": {"201": {"description": "`{\"rma\": \"RMA-…\"}`"}, "404": {"description": "Not found"},
+                          "422": {"description": "Invalid reason"}}}},
     },
+    "components": {"securitySchemes": {"bearer": {"type": "http", "scheme": "bearer"}}},
 }
 
 CHANGELOG = """# NexaMart Mobile API changelog
+
+## 2.5.0
+- Preview of v3 on the same paths, selected by media type: send `Accept: application/vnd.nexamart.v3+json` to
+  `GET /products` for the new `sort=field:direction,...` parameter and RFC 9457 problem details on errors. The
+  preview may change without notice.
+- New `GET /app-config` (remote configuration and feature switches), `POST /alerts/price-drop`,
+  `POST /imports/price-match` (dry run), `POST /checkout/quote` (with `Idempotency-Key`),
+  `POST /account/addresses/default` and `GET /returns/{rma}`.
 
 ## 2.4.1
 - `GET /products/{id}/reviews` pages with an opaque `cursor` (was `offset`).
