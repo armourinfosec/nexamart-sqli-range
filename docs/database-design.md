@@ -8,7 +8,7 @@
 | `nexamart` | MySQL | The live store (no lab active) | shop (`storefront_svc`, SELECT/INSERT/UPDATE/DELETE) |
 | `nexamart_template` | MySQL, PostgreSQL | Template every lab instance is cloned from | academy only |
 | `lab_<id>` | the lab's engine | One isolated copy of the NexaMart schema and data per lab | that lab's own account only |
-| `var/sqlite/lab_sql01.db` | SQLite | SQL-01's copy | the shop process (file access) |
+| `var/sqlite/lab_<id>.db` | SQLite | The SQLite labs' copies: `lab_sql01.db`, `lab_rest06.db`, `lab_soap02.db`, `lab_gql02.db`, `lab_restvh03.db`, `lab_soapvh03.db`, `lab_gqlvh03.db` | the shop process (file access) |
 
 In preview mode (`python3 main.py --preview`) the training state is `var/academy-state.db` and the live store is
 `var/live-store.db`.
@@ -58,6 +58,12 @@ lookup columns (for example `products.category_id`, `orders.user_id`, `inventory
 Foreign keys are **not declared**. The application maintains the relationships, and keeping the schema free of
 constraints lets MySQL lab schemas be cloned table by table quickly. Relationships are implied by the `*_id`
 column names.
+
+The API labs, including the Very Hard and Insane ones, add no tables. What they store goes into the tables above:
+saved reports into `saved_searches`, webhooks into `export_jobs` (`kind` `webhook`), returns into `support_tickets`,
+price-drop alerts into `stock_alerts`, default addresses into `addresses`, and the SOAP and Partner API records (message ids, quotes, supplier returns,
+invoices, price changes, transfers, tracking templates, feed exports, segments, referral links, commission
+requests) into `audit_logs`, keyed by `action`.
 
 ### Portable column types
 
@@ -112,10 +118,11 @@ Well-known records used by the labs:
 | Record | Id | Notes |
 |---|---|---|
 | `administrator` | `users.id = 1` | Role `admin`; password randomised per instance |
+| `riley.chen` | `users.id = 2` | Role `analyst` (`Insights!24`); the analyst account of REST-INS-02 and GQL-INS-03 |
 | `casey.morgan` | `users.id = 42` | The learner's customer account (`NexaShop!24`), with 7 orders |
-| Dana Whitfield | `users.id = 117` | Target of UNI-05; e-mail and phone randomised per instance |
-| Employee appreciation coupon | `coupons.id = 9` | Internal, 100 % off; code randomised per instance |
-| Helpdesk Sync | `kb_integrations.id = 3` | API key randomised per instance |
+| Dana Whitfield | `users.id = 117` | Target of UNI-05, REST-07, REST-09, SOAP-05, REST-VH-02, SOAP-VH-03 and GQL-INS-01; e-mail and phone randomised per instance |
+| Employee appreciation coupon | `coupons.id = 9` | Internal, 100 % off (WHR-05, GQL-01, REST-INS-04); code randomised per instance |
+| Helpdesk Sync | `kb_integrations.id = 3` | API key randomised per instance (SQL-01, REST-VH-03, REST-INS-02, SOAP-INS-01, SOAP-INS-04, GQL-VH-03) |
 
 ### Per-instance secrets
 
@@ -131,7 +138,7 @@ UPDATE users SET email = %s, phone = %s WHERE id = 117;                        -
 UPDATE kb_integrations SET api_key = %s WHERE id = 3;                         -- hdsync_prod_...
 ```
 
-The instance also gets a random UNION marker (UNI-02), a collaborator id (out-of-band labs) and its own database
+The instance also gets a random UNION marker (UNI-02, SOAP-02), a collaborator id (out-of-band labs) and its own database
 account name. These are stored only in the training state.
 
 ### Password storage

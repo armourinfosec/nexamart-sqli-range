@@ -77,8 +77,8 @@ Set `COMPOSE_PROFILES=mssql` in `.env`, then:
 
 This adds `mcr.microsoft.com/mssql/server:2022-latest` (Developer edition, licence accepted for local non-production
 use through `ACCEPT_EULA=Y` in `docker-compose.yml`). SQL Server takes 20 to 40 seconds to accept connections. The
-academy marks MSS-01 and MSS-02 as offline until it can reach the server, then provisions them the first time you
-open or launch them.
+academy marks the eight SQL Server labs (MSS-01, MSS-02, SOAP-04, GQL-06, GQL-08, REST-VH-04, SOAP-INS-04, GQL-VH-04)
+as offline until it can reach the server, then provisions them the first time you open or launch them.
 
 ### Optional PostgreSQL HTTP extension
 
@@ -124,7 +124,7 @@ Settings live in `.env` next to `docker-compose.yml`; `.env.example` lists every
 | `LAB_TIME_THRESHOLD_SECONDS` | `5` | Statement time that completes TIM-01 / MSS-02 |
 | `LAB_MAX_QUERY_SECONDS` | `12` | Hard cap; any injected statement still running is cancelled |
 | `LAB_MAX_CONCURRENT_QUERIES` | `4` | Injected statements allowed at once per lab, per shop worker |
-| `COMPOSE_PROFILES` | empty | `mssql` adds the two SQL Server labs |
+| `COMPOSE_PROFILES` | empty | `mssql` adds the eight SQL Server labs |
 | `MYSQL_ROOT_PASSWORD`, `STOREFRONT_DB_PASSWORD`, `POSTGRES_PASSWORD`, `MSSQL_SA_PASSWORD` | `change-me` → random | Internal database passwords, fixed when a database is first created |
 
 ```bash
@@ -141,7 +141,7 @@ with, so to change one later run `./nexamart down` first (this removes every lab
 ## Run the tests
 
 ```bash
-./nexamart test                              # every test; ends with one line, e.g. TOTAL: 82 passed, 0 failed, 0 skipped
+./nexamart test                              # every test; ends with one line, e.g. TOTAL: 282 passed, 0 failed, 0 skipped
 ./nexamart test tests/test_labs.py -k MSS    # extra pytest arguments go to both suites
 ```
 
@@ -154,7 +154,7 @@ progress are not touched. It runs two suites, so that every test runs exactly on
 | Suite | Where | What |
 |---|---|---|
 | 1 | the copy's `tests` container | the shop, the academy and every lab on its own engine (MySQL, PostgreSQL, SQLite, SQL Server), the collaborator and out-of-band labs, isolation and bounded-execution checks |
-| 2 | this computer | the launcher (`up [address]`, refused addresses, `.env` untouched), the README's image paths, and the solve notification through the copy's real gateway (the `/__solve/` contract and shared files on both origins, the script tag on shop HTML only, an academy restart, solves recorded by the shop or by the academy's timer reaching the event stream with no academy page open, no replay after a reset, 16 open streams and the per-client cap, and, in a real headless Chromium with a fresh profile, the shop's pill on its first launch only and gone once On or Off is picked in it): tests marked `host`, which need the repository, the Docker CLI and Chromium or Google Chrome |
+| 2 | this computer | the launcher (`up [address]`, refused addresses, `.env` untouched), the README's image paths, an API lab solved through the copy's gateway on the shop's port, every Very Hard and Insane lab's `solve.py` run as a separate process against the copy's gateway, and the solve notification through the copy's real gateway (the `/__solve/` contract and shared files on both origins, the script tag on shop HTML only, an academy restart, solves recorded by the shop or by the academy's timer reaching the event stream with no academy page open, no replay after a reset, 16 open streams and the per-client cap, and, in a real headless Chromium with a fresh profile, the shop's pill on its first launch only and gone once On or Off is picked in it): tests marked `host`, which need the repository, the Docker CLI and Chromium or Google Chrome |
 
 It prints each suite's counts and a `TOTAL` line, removes the copy (containers, network and volumes) and exits non-zero
 if anything failed. Suite 2 needs `python3` with `pytest`, `flask` and `pyyaml` on this computer
@@ -173,7 +173,7 @@ python3 -m pytest -q tests
 
 ## Preview without Docker
 
-For a quick look (SQLite lab only), with Python 3.11+ and the packages in
+For a quick look (SQLite labs only), with Python 3.11+ and the packages in
 `services/nexamart/requirements.txt` installed (`python3 -m pip install -r services/nexamart/requirements.txt`):
 
 ```bash

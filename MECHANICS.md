@@ -39,9 +39,13 @@ or chosen here, and is marked accordingly. `mechanics.json` holds the same value
 | Beginner / Intermediate / Advanced / Very Hard / Insane | 15 / 18 / 15 / 12 / 12 | `labs/*/lab-manifest.yaml` |
 | Categories | WHERE, UNION, error, Boolean blind, time-based, out-of-band, second-order, engine-specific; then REST API, SOAP API, GraphQL API (each API lab also names one of the first eight as its technique) | request §4; `templates/api-labs.md` |
 | Engines | MySQL 8.4, PostgreSQL 16, SQLite 3, SQL Server 2022 (optional) | request §4.8 |
-| Hints per lab | 2–4, revealed one at a time | `labs/*/lab-manifest.yaml` |
+| Hints per lab | 2–4, revealed one at a time (Very Hard 3–4, Insane 4) | `labs/*/lab-manifest.yaml` |
 | GraphQL username checks | 10 requests a minute per browser session, counted per HTTP request (aliases are not counted) | GQL-03 scenario; `storefront/api/gql.py` |
 | REST batch | up to 100 GET items under `/api/v2/`, no nesting | REST-08 scenario; `storefront/api/rest.py` |
+| Partner API batch | up to 20 operations in one JSON array | Very Hard and Insane GraphQL labs; `storefront/api/partners.py` |
+| Partner API referral code checks | 3 `referralCodeValid` fields per operation; 5 such requests a minute per lab, browser session and partner key | GQL-VH-01 scenario; `storefront/api/partners.py` |
+| Partner API referral links | 20 `createReferralLink` fields per operation; 10 such requests a minute | GQL-INS-04 scenario; `storefront/api/partners.py` |
+| Very Hard and Insane solution scripts | `labs/<lab-id>/solve.py`, standard library only, solve the lab within 5 minutes | `templates/hard-labs.md`; `tests/test_hard_gateway.py` |
 
 ## Safety bounds (configurable through environment variables)
 
@@ -53,7 +57,7 @@ or chosen here, and is marked accordingly. `mechanics.json` holds the same value
 | MySQL server-side SELECT limit | 15 s | `--max-execution-time` | backstop |
 | PostgreSQL per-lab `statement_timeout` | 15 s | role setting | backstop |
 | DB connections per lab account | 24 | provisioner | estimated |
-| Export job delay (out-of-band labs) | 1.5 s | `LAB_EXPORT_JOB_DELAY_SECONDS` | estimated |
+| Export job delay (out-of-band labs and the background jobs of REST-INS-03, SOAP-INS-01, GQL-INS-02) | 1.5 s | `LAB_EXPORT_JOB_DELAY_SECONDS` | estimated |
 
 ## Secrets regenerated on every reset
 

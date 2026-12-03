@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/banner.png" alt="NexaMart SQLi Range — a SQL injection training range with 48 labs across MySQL, PostgreSQL, SQLite and SQL Server" width="100%">
+  <img src=".github/banner.png" alt="NexaMart SQLi Range — a SQL injection training range with 72 labs across MySQL, PostgreSQL, SQLite and SQL Server" width="100%">
 </p>
 
 # NexaMart SQLi Range
@@ -19,7 +19,7 @@ It has two separate web applications:
 
 | Interface | Address | What it is |
 |---|---|---|
-| **NexaMart** (the shop) | <http://127.0.0.1:8380> | A realistic fictional e-commerce site: catalogue, search, product pages, basket and checkout, customer accounts, order history, support portal, a back office, the mobile REST API behind its apps, the SOAP services its suppliers use and the GraphQL backend of its new web client. It shows no lab names, hints or warnings. |
+| **NexaMart** (the shop) | <http://127.0.0.1:8380> | A realistic fictional e-commerce site: catalogue, search, product pages, basket and checkout, customer accounts, order history, support portal, a back office, the mobile REST API behind its apps, the SOAP services its suppliers use, the GraphQL backend of its new web client and the GraphQL API of its partner programme. It shows no lab names, hints or warnings. |
 | **SQLi Range academy** (the training dashboard) | <http://127.0.0.1:8390> | Lab catalogue, objectives, hints, solution walkthroughs, launch and reset controls, progress tracking and a local out-of-band "collaborator" log. |
 
 Each lab runs the whole shop against **its own isolated database** on its intended engine (MySQL, PostgreSQL,
@@ -54,7 +54,7 @@ the academy for you.
 ./nexamart status            # containers and the URLs the range is running on
 ./nexamart logs academy      # follow one service's logs
 ./nexamart reset WHR-01      # rebuild one lab's database with fresh secrets (or: ./nexamart reset for all)
-./nexamart test              # every test, in a disposable copy of the range; ends with a TOTAL line
+./nexamart test              # every test (282), in a disposable copy of the range; ends with a TOTAL line
 ./nexamart stop              # stop, keep data
 ./nexamart down              # stop and remove everything (containers, volumes, networks, the lab's images)
 ```
@@ -76,14 +76,15 @@ The address applies to that run only: it is never written to `.env` or any other
 address always returns the range to 127.0.0.1. The launcher refuses `0.0.0.0`, hostnames and addresses that are not
 on this computer. `./nexamart status` shows the address the range is actually running on.
 
-Optional SQL Server labs (MSS-01, MSS-02, SOAP-04, GQL-06, GQL-08, large x86-64 image): set `COMPOSE_PROFILES=mssql`
+Optional SQL Server labs (MSS-01, MSS-02, SOAP-04, GQL-06, GQL-08, REST-VH-04, SOAP-INS-04, GQL-VH-04; large x86-64
+image): set `COMPOSE_PROFILES=mssql`
 in `.env`, then `./nexamart up`.
 
-To try the shop and the SQLite lab without Docker (Python 3.11+ with the packages in
+To try the shop and the SQLite labs without Docker (Python 3.11+ with the packages in
 `services/nexamart/requirements.txt`: `python3 -m pip install -r services/nexamart/requirements.txt`):
 
 ```bash
-python3 main.py --preview         # shop on :8380, academy on :8390, SQLite lab only
+python3 main.py --preview         # shop on :8380, academy on :8390, SQLite labs only
 python3 -m pytest -q tests        # runs the parts of the test suite that need no external engine
 ```
 
@@ -91,17 +92,21 @@ python3 -m pytest -q tests        # runs the parts of the test suite that need n
 
 72 labs: 15 Beginner, 18 Intermediate, 15 Advanced, 12 Very Hard and 12 Insane. By engine: 40 MySQL, 17 PostgreSQL, 7 SQLite and 8 optional
 SQL Server. 49 of them are [API labs](#api-labs), 24 of those at the [Very Hard and Insane](#very-hard-and-insane-labs) levels.
+By category: 17 REST API, 16 SOAP API, 16 GraphQL API, 5 WHERE, 5 UNION, 3 Boolean blind, 3 engine-specific,
+2 time-based, 2 out-of-band, 2 second-order and 1 error-based. Counting each API lab under its technique (the first
+one for Insane chains): 14 WHERE, 12 UNION, 11 Boolean blind, 8 error-based, 8 second-order, 7 engine-specific,
+6 time-based and 6 out-of-band.
 
 | Class | Labs |
 |---|---|
 | SQL injection in WHERE clauses | WHR-01 unreleased products · WHR-02 login bypass · WHR-03 numeric stock lookup · WHR-04 other customers' orders · WHR-05 staff-only coupon |
 | UNION-based | UNI-01 column count · UNI-02 text column (PostgreSQL) · UNI-03 database version · UNI-04 account takeover via other tables · UNI-05 customer record in one column |
-| Error-based | ERR-01 MySQL XPath errors · MSS-01 SQL Server conversion errors (optional) |
+| Error-based | ERR-01 MySQL XPath errors |
 | Boolean blind | BLD-01 welcome-back cookie · BLD-02 sign-in message differences · BLD-03 ORDER BY in order history |
-| Time-based blind | TIM-01 campaign attribution (MySQL `SLEEP`) · TIM-02 back-in-stock alerts (PostgreSQL `pg_sleep`) · MSS-02 `WAITFOR DELAY` (optional) |
+| Time-based blind | TIM-01 campaign attribution (MySQL `SLEEP`) · TIM-02 back-in-stock alerts (PostgreSQL `pg_sleep`) |
 | Out-of-band | OOB-01 DNS lookup via `dblink` · OOB-02 exfiltration over DNS/HTTP |
 | Second-order | SEC-01 stored username → password change · SEC-02 saved search → account dashboard |
-| Engine-specific | SQL-01 SQLite `sqlite_master` enumeration (plus the PostgreSQL and SQL Server labs above) |
+| Engine-specific | SQL-01 SQLite `sqlite_master` enumeration · MSS-01 SQL Server conversion errors (optional) · MSS-02 SQL Server `WAITFOR DELAY` (optional) |
 | REST API | REST-01 retired v1 endpoint · REST-02 region header · REST-03 JSON array · REST-04 content-type switch · REST-05 field selection · REST-06 undocumented kiosk endpoint · REST-07 pagination cursor · REST-08 batch endpoint · REST-09 method override |
 | SOAP API | SOAP-01 operation from the WSDL · SOAP-02 SOAPAction · SOAP-03 SOAP 1.2 binding · SOAP-04 fault details (optional) · SOAP-05 complex type · SOAP-06 character references and CDATA · SOAP-07 WS-Security nonce · SOAP-08 extension namespace |
 | GraphQL API | GQL-01 hidden field found by introspection · GQL-02 query over GET · GQL-03 aliases past a rate limit · GQL-04 nested field argument · GQL-05 mutation input object · GQL-06 custom DateTime scalar (optional) · GQL-07 suggestions with introspection off · GQL-08 JSON-typed variables (optional) |
@@ -118,8 +123,9 @@ the shop and are served on the shop's own port (<http://127.0.0.1:8380>): no ext
 | API | Entry point | Documentation | Way in from the shop |
 |---|---|---|---|
 | REST, the NexaMart mobile API | `/api/v2` (current), `/api/v1` (deprecated, still live) | OpenAPI 3 at `/api/openapi.json`; `/api/docs/` lists the published files | **Developers** page (footer), and the **API key** on the account page |
-| SOAP, the supplier services | `/soap/InventoryService`, `/soap/ReplenishmentService` (WS-Security) | a WSDL per service at `<service>?wsdl` | **Suppliers** page (footer), with the sandbox supplier account |
+| SOAP, the supplier services | `/soap/InventoryService`, `/soap/ReplenishmentService` (WS-Security); for the Very Hard and Insane labs also `/soap/PriceFeedService`, `/soap/OrderSyncService`, `/soap/LegacyPriceListService`, `/soap/ShipmentService`, `/soap/ReturnsService`, `/soap/InvoiceService` (and its `/soap/InvoiceService/reconcile` port), `/soap/PricingService`, `/soap/TransferService` | a WSDL per service at `<service>?wsdl` | **Suppliers** page (footer), with the sandbox supplier account |
 | GraphQL, the NexaMart Next web client (beta) | `/graphql` (POST JSON; GET for queries) | introspection (switched off only in GQL-07, whose scenario is about that) | **NexaMart Next (beta)** (footer), with its query explorer at `/next/explorer` |
+| GraphQL, the Partner API (GQL-VH-01..04, GQL-INS-01..04) | `/partners/graphql` (POST JSON, `X-Partner-Key` header) | introspection; the Partner Hub lists the persisted queries | **Partners** page (footer, `/partners`), with the sandbox partner key |
 
 Each API lab's category is its API type, and its technique (WHERE, UNION, error-based, blind, time-based,
 out-of-band, second-order or engine-specific) is a second badge on its card and page. Each one needs a skill only that
@@ -188,7 +194,7 @@ your lab. The lab page names the API and its entry point, and the walkthrough gi
 
 ## Very Hard and Insane labs
 
-24 API labs sit above Advanced: 12 Very Hard and 12 Insane, 4 of each per API type built so far (REST, SOAP, GraphQL). They follow the range's rules: deterministic, standard SQL injection plus ordinary app behaviour, no internet.
+24 API labs sit above Advanced: 12 Very Hard and 12 Insane, 4 of each per API type (REST, SOAP, GraphQL). They follow the range's rules: deterministic, standard SQL injection plus ordinary app behaviour, no internet.
 
 - **Very Hard**: each lab combines at least two of layered defences, a weak oracle, a quirk you have to identify first, and an unusual way in. Hints stay behind the hint button; the lab page does not name the vulnerable parameter or the query context.
 - **Insane**: a chain of three or more steps using at least two techniques. The lab's own API carries the key step, at least one step goes through a page or another API, finding the way in is part of the lab (an undocumented route, a role-only feature, …), and the secret is revealed only by the last step.
@@ -228,13 +234,14 @@ nexamart                    launcher: up | stop | down | status | logs [service]
 main.py                     python3 main.py = up + open the academy; --preview, --screenshot, --self-test
 docker-compose.yml          the full environment
 .env.example                every setting with a safe default (copied to .env by ./nexamart up)
-labs/<lab-id>/              one folder per lab: lab-manifest.yaml (story, route, completion, hints, walkthrough…)
+labs/<lab-id>/              one folder per lab: lab-manifest.yaml (story, route, completion, hints, walkthrough…);
+                            the Very Hard and Insane labs also hold solve.py, the solution script
 services/nexamart/          the shared Python image: Dockerfile, requirements.txt and the nexamart package
   nexamart/db/              engine adapters, schema, deterministic synthetic seed data
   nexamart/labs/            catalogue loader, provisioner, validators, training state, launch tickets
   nexamart/storefront/      the NexaMart shop
-    api/                    the shop's APIs (REST: /api/v1, /api/v2; SOAP: /soap/<service>, WSDLs; GraphQL: /graphql)
-                            and their pages
+    api/                    the shop's APIs (REST: /api/v1, /api/v2; SOAP: /soap/<service>, WSDLs; GraphQL: /graphql
+                            and /partners/graphql) and their pages
     repositories/           secure, parameterised data access (the comparison implementations)
     vulnerable/             intentionally vulnerable queries, one registered function per lab
   nexamart/academy/         the training dashboard

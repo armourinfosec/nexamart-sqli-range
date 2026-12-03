@@ -1,6 +1,9 @@
 # NexaMart SQLi Range — Implementation Plan
 
-Status: **approved and implemented.** Scope change: ERR-02 (PostgreSQL type-conversion errors in the back-office sales report) was removed during implementation, so the delivered catalogue has **23 labs**. The report page uses only the secure query. See [lab-catalog.md](lab-catalog.md) for the delivered list.
+Status: **approved and implemented.** Scope change: ERR-02 (PostgreSQL type-conversion errors in the back-office sales report) was removed during implementation, so the first delivered catalogue had **23 labs**. The report page uses only the secure query. Two later additions,
+planned in [PLAN.md](../PLAN.md), brought it to **72 labs**: 25 API labs (REST-01..09, SOAP-01..08, GQL-01..08) and
+24 Very Hard and Insane API labs (REST-VH-01..04, REST-INS-01..04, SOAP-VH-01..04, SOAP-INS-01..04, GQL-VH-01..04,
+GQL-INS-01..04). Section 5 below is the initial plan; see [lab-catalog.md](lab-catalog.md) for the delivered list.
 
 ## 1. Repository review
 

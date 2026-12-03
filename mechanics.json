@@ -69,6 +69,43 @@
    "source": "labs/*/lab-manifest.yaml"
   },
   {
+   "name": "partner api batch operations",
+   "group": "labs",
+   "value": 20,
+   "source": "Very Hard and Insane GraphQL labs; storefront/api/partners.py (BATCH_MAX)"
+  },
+  {
+   "name": "partner api referralCodeValid fields per operation",
+   "group": "labs",
+   "value": 3,
+   "source": "GQL-VH-01 scenario; storefront/api/partners.py (REFERRAL_FIELDS_MAX)"
+  },
+  {
+   "name": "partner api referral code requests per minute",
+   "group": "labs",
+   "value": 5,
+   "source": "GQL-VH-01 scenario; storefront/api/partners.py (REFERRAL_REQUESTS_PER_MINUTE)"
+  },
+  {
+   "name": "partner api createReferralLink fields per operation",
+   "group": "labs",
+   "value": 20,
+   "source": "GQL-INS-04 scenario; storefront/api/partners.py (LINK_FIELDS_MAX)"
+  },
+  {
+   "name": "partner api referral link requests per minute",
+   "group": "labs",
+   "value": 10,
+   "source": "GQL-INS-04 scenario; storefront/api/partners.py (LINK_REQUESTS_PER_MINUTE)"
+  },
+  {
+   "name": "solution script time limit",
+   "group": "labs",
+   "value": 300,
+   "unit": "s",
+   "source": "templates/hard-labs.md; tests/test_hard_gateway.py"
+  },
+  {
    "name": "time-based success threshold",
    "group": "limits",
    "value": 5,

@@ -12,7 +12,7 @@
  ┌───▼───────────────┐   signed ticket    ┌───▼────────────────┐
  │ storefront        │◄───────────────────│ academy            │
  │ NexaMart shop     │                    │ training dashboard │
- │ gunicorn 2×32     │                    │ gunicorn 1×16      │
+ │ gunicorn 2×32     │                    │ gunicorn 1×64      │
  └──┬──────┬─────────┘                    └──┬───────┬─────────┘
     │      │ per-lab DB accounts             │admin  │ HTTP API
  ┌──▼──┐ ┌─▼────────┐ ┌──────────────┐       │       ▼
@@ -26,7 +26,7 @@
 |---|---|---|
 | `gateway` | `nginx:1.27-alpine` | The only container with published ports (`127.0.0.1:8380`, `127.0.0.1:8390`). It forwards requests to `storefront:8000` and `academy:8000`, sends the shop origin's `/__solve/` to the academy and adds the solve-notification script to the shop's HTML pages. |
 | `storefront` | built from `services/nexamart/Dockerfile` (`nexamart-sqli-range/app:1.0`, build context = repository root) | The NexaMart business application (Flask). |
-| `academy` | same image | The training dashboard, provisioner and out-of-band validator (Flask, one worker plus a background thread). |
+| `academy` | same image | The training dashboard, provisioner and out-of-band validator (Flask, one worker with 64 threads, since each open solve-event stream holds one, plus background threads). |
 | `oast` | same image | `python -m nexamart.oast.server`: local DNS (53/udp+tcp), HTTP (80), PostgreSQL start-up logger (5432), API (8000). |
 | `mysql` | `mysql:8.4` | Primary engine: training state, live store, MySQL lab schemas. |
 | `postgres` | built from `services/postgres` | PostgreSQL 16 with `dblink` and, if available, `pgsql-http`. Its DNS points at `oast`. |
@@ -39,6 +39,7 @@
 nexamart, main.py           launcher (up | stop | down | status | logs | test | reset) and Python entry point
 docker-compose.yml, .env.example
 labs/<lab-id>/lab-manifest.yaml   lab data, loaded at start-up by nexamart.labs.catalog
+labs/<lab-id>/solve.py      the solution script of each Very Hard and Insane lab
 services/nexamart/          Dockerfile, requirements.txt and the nexamart package (shop, academy, collaborator)
 services/gateway/           nginx.conf          services/mysql/   init/00-bootstrap.sh
 services/postgres/          Dockerfile, entrypoint-oast-dns.sh
@@ -56,7 +57,7 @@ Inside the application image everything sits under `/srv`: the package in `/srv/
 | `services/nexamart/nexamart/db/engines.py` | `Database`: a connection factory for MySQL (PyMySQL), PostgreSQL (psycopg 3), SQLite and SQL Server (pymssql). It has secure helpers (`query`, `one`, `execute`, `insert`, `limit`) and the deliberately unsafe `raw()` used only by vulnerable modules. |
 | `services/nexamart/nexamart/db/schema.py` | One table definition rendered as DDL for each engine. `cd services/nexamart && python3 -m nexamart.db.schema` writes `db/schema/<engine>.sql` there. |
 | `services/nexamart/nexamart/db/seed.py`, `loader.py` | Deterministic synthetic data and the loader that creates the schema and inserts it. |
-| `labs/<lab-id>/lab-manifest.yaml` | The 40 labs' data (API labs add `technique`, `api` and `application.entry_point`): story, objective, route and parameter, completion condition and validator key, evidence, hints, walkthrough, accounts, source-to-sink notes, root cause, remediation, reset notes. |
+| `labs/<lab-id>/lab-manifest.yaml` | The 72 labs' data (API labs add `technique`, `api` and `application.entry_point`; Insane labs list their chain in `techniques`; Very Hard and Insane labs ship `solve.py` beside it): story, objective, route and parameter, completion condition and validator key, evidence, hints, walkthrough, accounts, source-to-sink notes, root cause, remediation, reset notes. |
 | `services/nexamart/nexamart/labs/catalog.py` | Loads and validates the manifests into `Lab` objects (`LABS`, `get()`), plus the category vocabulary. |
 | `services/nexamart/nexamart/labs/reset_cli.py` | `./nexamart reset [<lab-id>]`: the academy's Reset lab action from the command line. |
 | `services/nexamart/nexamart/labs/provisioner.py` | Engine controllers (`SQLiteControl`, `MySQLControl`, `PostgresControl`, `MSSQLControl`), templates, per-lab databases and accounts, secret rotation, the live store. |
@@ -66,7 +67,7 @@ Inside the application image everything sits under `/srv`: the package in `/srv/
 | `services/nexamart/nexamart/storefront/` | The shop: request context, views, templates, procedural product art. |
 | `services/nexamart/nexamart/storefront/repositories/` | **Secure** parameterised queries, used everywhere by default. |
 | `services/nexamart/nexamart/storefront/vulnerable/` | **Intentionally vulnerable** queries, registered with `@vulnerability(...)`. |
-| `services/nexamart/nexamart/storefront/api/` | The shop's APIs, served on the shop's port: the mobile REST API (`rest.py`, `/api/v1`, `/api/v2`, OpenAPI documents in `openapi.py`, `/api/docs/`), the supplier SOAP services (`soap.py`, `/soap/<service>`, WSDLs in `wsdl.py`), the GraphQL backend of the NexaMart Next web client (`gql.py`, `/graphql`), helpers for API keys and JSON errors (`__init__.py`) and the pages that lead to them (`pages.py`: `/developers`, `/suppliers`, `/next`, `/next/explorer`). |
+| `services/nexamart/nexamart/storefront/api/` | The shop's APIs, served on the shop's port: the mobile REST API (`rest.py`, `/api/v1`, `/api/v2`, OpenAPI documents in `openapi.py`, `/api/docs/`), the supplier SOAP services (`soap.py`, `/soap/<service>`, WSDLs in `wsdl.py`), the GraphQL backend of the NexaMart Next web client (`gql.py`, `/graphql`), helpers for API keys and JSON errors (`__init__.py`), the Very Hard and Insane labs' REST routes (`rest_hard.py`), SOAP services (`soap_hard.py`), Partner API (`partners.py`, `/partners/graphql`) and shared defences (`hard_common.py`), and the pages that lead to them (`pages.py`: `/developers`, `/suppliers`, `/next`, `/next/explorer`, `/partners`). |
 | `services/nexamart/nexamart/academy/` | Dashboard, lab pages, collaborator viewer, environment page, background provisioning and out-of-band polling. |
 | `services/nexamart/nexamart/oast/server.py` | The collaborator (standard library only). |
 | `services/nexamart/nexamart/wsgi.py` | Gunicorn entry points `storefront_app()` and `academy_app()`. |
@@ -105,7 +106,7 @@ shop's port serves them; there is no extra port or container.
   errors is bound. Outside the vulnerable builds, `stockAudit` needs a staff sign-in, `deliveries` lists only the
   customer's own orders and `applyPromotion` applies the basket's own checks. The client at `/next`
   (`static/js/next.js`) sends its deals query over GET.
-- API paths (`/api/`, `/soap/`, `/graphql`) skip the page form CSRF token and the page-only hooks (visitor greeting,
+- API paths (`/api/`, `/soap/`, `/graphql`, `/partners/graphql`) skip the page form CSRF token and the page-only hooks (visitor greeting,
   campaign attribution), and get JSON answers for 400, 403, 404, 405, 413 and 500, and for database errors (the engine
   message only in `detail`, and only while a lab with detailed errors is bound).
 - Each API lab is one registered vulnerable function (`vulnerable/api_rest.py`, `api_soap.py`, `api_graphql.py`) with a parameterised twin
@@ -228,6 +229,55 @@ identifiers (sort columns) through allow-lists.
 | `account.change_password` | SEC-01 | `repositories.accounts.change_password` |
 | `account.saved_search_matches` | SEC-02 | `repositories.engagement.search_matches` |
 | `help.search` | SQL-01 | `repositories.catalog.help_search` |
+| `api.v1.products_brand` | REST-01 | `repositories.api.products_by_brand` |
+| `api.stores.region_header` | REST-02 | `repositories.api.stores_in_region` |
+| `api.products.lookup` | REST-03 | `repositories.api.products_by_skus` |
+| `api.orders.status` | REST-04 | `repositories.api.order_status` |
+| `api.products.fields` | REST-05 | `repositories.api.products_fields` |
+| `api.kiosk.barcode` | REST-06 | `repositories.api.kiosk_products` |
+| `api.reviews.cursor` | REST-07 | `repositories.api.reviews_page` |
+| `api.coupons.check` | REST-08 | `repositories.api.coupon_check` |
+| `api.tickets.suggestions` | REST-09 | `repositories.api.ticket_suggestions` |
+| `soap.inventory.store_stock` | SOAP-01 | `repositories.api.store_stock` |
+| `soap.inventory.search_archive` | SOAP-02 | `repositories.api.product_search` |
+| `soap.inventory.list_catalogue` | SOAP-03 | `repositories.api.catalogue_list` |
+| `soap.replenishment.plan` | SOAP-04 | `repositories.api.replenishment_plan` |
+| `soap.inventory.find_products` | SOAP-05 | `repositories.api.find_products` |
+| `soap.inventory.availability` | SOAP-06 | `repositories.api.availability` |
+| `soap.wss.nonce` | SOAP-07 | `repositories.api.nonce_seen` |
+| `soap.replenishment.tracking` | SOAP-08 | `repositories.api.tracking_known` |
+| `graphql.promotion` | GQL-01 | `repositories.api.promotion` |
+| `graphql.deals` | GQL-02 | `repositories.api.deals` |
+| `graphql.username_available` | GQL-03 | `repositories.api.username_taken` |
+| `graphql.category_products` | GQL-04 | `repositories.api.category_products` |
+| `graphql.deliveries` | GQL-05 | `repositories.api.deliveries` |
+| `graphql.orders_since` | GQL-06 | `repositories.api.orders_since` |
+| `graphql.stock_audit` | GQL-07 | `repositories.api.stock_audit` |
+| `graphql.product_search` | GQL-08 | `repositories.api.filtered_product_search` |
+| `api.alerts.price_drop` | REST-VH-01 | `repositories.api_hard.alert_product` |
+| `api.v3.products_sort` | REST-VH-02 | `repositories.api_hard.products_sorted` |
+| `api.imports.price_match` | REST-VH-03 | `repositories.api_hard.price_match_lookup` |
+| `api.checkout.idempotency` | REST-VH-04 | `repositories.api_hard.idempotency_seen` |
+| `api.account.pickup_options` | REST-INS-01 | `repositories.api_hard.pickup_available` |
+| `api.reports.saved_run` | REST-INS-02 | `repositories.api_hard.region_report` |
+| `api.webhooks.test_delivery` | REST-INS-03 | `repositories.api_hard.webhook_sample` |
+| `api.returns.similar` | REST-INS-04 | `repositories.api_hard.similar_returns` |
+| `soap.pricefeed.trade_prices` | SOAP-VH-01 | `repositories.api_hard.trade_prices` |
+| `soap.ordersync.message_id` | SOAP-VH-02 | `repositories.api_hard.message_seen` |
+| `soap.legacyprices.get_prices` | SOAP-VH-03 | `repositories.api_hard.legacy_prices` |
+| `soap.shipments.status` | SOAP-VH-04 | `repositories.api_hard.shipment_status` |
+| `soap.returns.collection` | SOAP-INS-01 | `repositories.api_hard.similar_collections` |
+| `soap.invoices.reconcile` | SOAP-INS-02 | `repositories.api_hard.reference_matches` |
+| `soap.pricing.preview` | SOAP-INS-03 | `repositories.api_hard.reason_preapproved` |
+| `soap.transfers.manifests` | SOAP-INS-04 | `repositories.api_hard.transfer_manifests` |
+| `partners.referral_code` | GQL-VH-01 | `repositories.api_hard.referral_code_valid` |
+| `partners.catalogue_market` | GQL-VH-02 | `repositories.api_hard.catalogue` |
+| `partners.store_stock` | GQL-VH-03 | `repositories.api_hard.store_stock` |
+| `partners.commission_report` | GQL-VH-04 | `repositories.api_hard.commission_requested` |
+| `partners.click_report` | GQL-INS-01 | `repositories.api_hard.click_report` |
+| `partners.feed_export` | GQL-INS-02 | `repositories.api_hard.feed_products` |
+| `partners.segment_size` | GQL-INS-03 | `repositories.api_hard.segment_size` |
+| `partners.link_health` | GQL-INS-04 | `repositories.api_hard.product_page_live` |
 
 ## Provisioning
 
@@ -255,20 +305,25 @@ secure code path.
 
 | Validator | Used by | What it checks |
 |---|---|---|
-| `unreleased_rows` | WHR-01 | Rows returned by the listing include product ids with `is_released = 0` |
-| `admin_session` | WHR-02, UNI-04, BLD-01..03, TIM-02, SEC-01, SEC-02, MSS-01 | A session was created for user id 1 or the `admin` role |
-| `internal_store_rows` | WHR-03 | Rows include the name of a store with `is_public = 0` |
-| `multi_customer_rows` | WHR-04 | Returned order numbers belong to ≥ 5 distinct customers other than the learner |
-| `internal_coupon_order` | WHR-05 | An order was placed with a coupon whose `is_internal = 1` |
-| `null_row` | UNI-01 | A returned row consists only of NULLs |
-| `marker_row` | UNI-02 | A returned cell contains the instance's random marker |
+| `unreleased_rows` | WHR-01, REST-01, SOAP-03, GQL-04, SOAP-VH-01, GQL-VH-02 | Rows returned by the listing include product ids with `is_released = 0` |
+| `admin_session` | WHR-02, UNI-04, BLD-01, BLD-02, BLD-03, TIM-02, SEC-01, SEC-02, MSS-01, REST-06, REST-08, SOAP-06, GQL-03, GQL-08, REST-VH-01, REST-VH-04, REST-INS-01, SOAP-VH-02, SOAP-INS-03, GQL-VH-01, GQL-VH-04, GQL-INS-04 | A session was created for user id 1 or the `admin` role |
+| `internal_store_rows` | WHR-03, REST-02, SOAP-01 | Rows include the name of a store with `is_public = 0` |
+| `multi_customer_rows` | WHR-04, REST-04, GQL-05 | Returned order numbers belong to ≥ 5 distinct customers other than the learner |
+| `internal_coupon_order` | WHR-05, GQL-01 | An order was placed with a coupon whose `is_internal = 1` |
+| `null_row` | UNI-01, REST-03, GQL-02 | A returned row consists only of NULLs |
+| `marker_row` | UNI-02, SOAP-02 | A returned cell contains the instance's random marker |
 | `version_row` | UNI-03 | A returned cell contains `VERSION()`, and the version text was not in the request input |
-| `customer_record_rows` | UNI-05 | The target customer's current e-mail **and** phone were returned |
-| `error_discloses_db_user` | ERR-01 | A database error message contained the lab account name, and the request input did not |
-| `slow_statement` | TIM-01, MSS-02 | The injected statement ran for at least `LAB_TIME_THRESHOLD_SECONDS` |
+| `customer_record_rows` | UNI-05, REST-07, REST-09, SOAP-05 | The target customer's current e-mail **and** phone were returned |
+| `error_discloses_db_user` | ERR-01, REST-05, SOAP-04, GQL-07, SOAP-VH-04 | A database error message contained the lab account name, and the request input did not |
+| `slow_statement` | TIM-01, MSS-02, SOAP-07, GQL-06 | The injected statement ran for at least `LAB_TIME_THRESHOLD_SECONDS` |
 | `oast_lookup` | OOB-01 | The collaborator logged an interaction for the lab's collaborator id |
-| `oast_secret` | OOB-02 | A logged interaction for the lab contains the instance's reset token |
+| `oast_secret` | OOB-02, SOAP-08, REST-INS-03, GQL-INS-02 | A logged interaction for the lab contains the instance's reset token |
 | `kb_key_rows` | SQL-01 | A returned cell contains the Helpdesk Sync API key |
+| `customer_record_disclosed` | REST-VH-02, SOAP-VH-03, GQL-INS-01 | The vulnerable query returned the target customer's current e-mail **and** phone (in its rows or its error text), and the request input did not contain them |
+| `kb_key_disclosed` | REST-VH-03, REST-INS-02, SOAP-INS-04, GQL-VH-03 | The vulnerable query returned the Helpdesk Sync API key (in its rows or its error text), and the request input did not contain it |
+| `staff_coupon_disclosed` | REST-INS-04 | The vulnerable query returned the internal coupon's code (in its rows or its error text), and the request input did not contain it |
+| `oast_kb_key` | SOAP-INS-01 | A logged interaction for the lab contains the Helpdesk Sync API key |
+| `reset_token_disclosed` | SOAP-INS-02, GQL-INS-03 | The vulnerable query returned the administrator's pending reset token (in its rows or its error text), and the request input did not contain it |
 
 Out-of-band validators run in the academy, which polls the collaborator API every 3 seconds (the solve feed's timer,
 so no academy page needs to be open) and whenever a lab page or its status is requested.

@@ -68,12 +68,17 @@ itself is damaged, remove the volumes and start again (this deletes all progress
 
 Validators check behaviour, not the payload:
 
-* **Result-based labs** (WHR-01, WHR-03, WHR-04, UNI-01/02/03/05, SQL-01) count only rows the vulnerable query
-  actually returned. UNI-03 and ERR-01 ignore values that also appear in your own request, so type `@@version` or
-  `CURRENT_USER()`, not the literal text.
+* **Result-based labs** (WHR-01, WHR-03, WHR-04, UNI-01/02/03/05, SQL-01, REST-01/02/03/04/07/09,
+  SOAP-01/02/03/05, GQL-02/04/05, SOAP-VH-01, GQL-VH-02) count only rows the vulnerable query actually returned.
+  UNI-03 and the labs that disclose the database account in an error (ERR-01, REST-05, SOAP-04, GQL-07, SOAP-VH-04)
+  ignore values that also appear in your own request, so type `@@version` or `CURRENT_USER()`, not the literal text.
+* **Very Hard and Insane labs that ask for a secret** (REST-VH-02, REST-VH-03, REST-INS-02, REST-INS-04,
+  SOAP-VH-03, SOAP-INS-02, SOAP-INS-04, GQL-VH-03, GQL-INS-01, GQL-INS-03) complete when the vulnerable query
+  itself returns it, in its rows or its error text, and it does not appear in your request.
 * **Account takeover labs** complete when you **sign in** as `administrator`. Finding the reset token is not enough.
   Use it at `/account/reset-password?token=…`, set a password, then sign in.
-* **WHR-05** completes when the order is **placed** with the internal coupon, not when the coupon is applied.
+* **WHR-05** and **GQL-01** complete when the order is **placed** with the internal coupon, not when the coupon is
+  applied.
 * **Secure mode never completes a lab.** The status box only changes for sessions launched with **Launch lab**.
 
 ### Time-based labs do not register
@@ -98,7 +103,8 @@ Validators check behaviour, not the payload:
    `docker compose up -d --force-recreate postgres`.
 3. Use the exact collaborator domain shown on the lab page. It changes on every reset.
 4. `dblink_connect` needs `password=` in the connection string when called by a non-superuser.
-5. The export job runs about 1.5 seconds after you submit the form, in the background.
+5. The export job runs about 1.5 seconds after you submit the form, in the background. The background jobs of
+   SOAP-08, REST-INS-03, SOAP-INS-01 and GQL-INS-02 wait the same 1.5 seconds (`LAB_EXPORT_JOB_DELAY_SECONDS`).
 
 ### `function http_get(unknown) does not exist`
 
@@ -134,9 +140,9 @@ Expected. Without Docker only the SQLite engine is available locally.
 
 | Symptom | Fix |
 |---|---|
-| `ModuleNotFoundError: flask`, `yaml`, `defusedxml` or `graphql` | `python3 -m pip install -r services/nexamart/requirements.txt`. Without `graphql-core`, `/graphql` answers 503 and the GraphQL tests fail. |
+| `ModuleNotFoundError: flask`, `yaml`, `defusedxml` or `graphql` | `python3 -m pip install -r services/nexamart/requirements.txt`. Without `graphql-core`, `/graphql` answers 503, `/partners/graphql` is not served, and the GraphQL tests fail. |
 | Address already in use | Stop the other process on 8380/8390. Preview mode uses fixed ports. |
-| Only SQL-01 can be launched | Expected. The other engines exist only in the Docker environment. |
+| Only the SQLite labs can be launched (SQL-01, REST-06, SOAP-02, GQL-02, REST-VH-03, SOAP-VH-03, GQL-VH-03) | Expected. The other engines exist only in the Docker environment. |
 | Stale data | Stop the process and delete `app/var/`. |
 | `--screenshot` fails | Needs Chromium or Google Chrome on `PATH` (or Playwright with Chromium). |
 

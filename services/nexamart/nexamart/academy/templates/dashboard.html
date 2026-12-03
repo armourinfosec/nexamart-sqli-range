@@ -7,7 +7,7 @@
 <section class="hero">
   <div class="card card-pad">
     <h1>SQL injection labs</h1>
-    <p class="muted">Find, exploit, understand and fix SQL injection inside NexaMart, a realistic online shop. Each lab runs the whole shop against its own isolated database on its intended engine and enables exactly one weakness; everything else runs its secure implementation. Completion is verified by watching how the application and its database actually behave.</p>
+    <p class="muted">Find, exploit, understand and fix SQL injection inside NexaMart, a realistic online shop. Each lab runs the whole shop against its own isolated database on its intended engine and enables exactly one weakness; everything else runs its secure implementation. Completion is verified by watching how the application and its database actually behave. The {{ stats.total }} labs go from Beginner to Insane, through the shop's pages and its REST, SOAP and GraphQL APIs.</p>
     <div class="bars">
       {% for c in stats.categories %}{{ bar_line(c.name, c.solved, c.total) }}{% endfor %}
     </div>

@@ -7,7 +7,7 @@
     python3 main.py --self-test out.json  drive the shop and one lab end to end in-process (SQLite only), check
                                           secure mode and reset, write the results and exit
     python3 main.py --preview             run the shop (127.0.0.1:8380) and the academy (127.0.0.1:8390) in this
-                                          process, without Docker: only the SQLite lab works
+                                          process, without Docker: only the SQLite labs work
 
 INTENTIONALLY VULNERABLE TRAINING ENVIRONMENT. Everything binds to 127.0.0.1. Stop and remove the Docker range
 with ./nexamart down.
@@ -264,7 +264,7 @@ def preview() -> int:
     _serve(academy, 8390)
     print("NexaMart shop:        http://127.0.0.1:8380")
     print("Security Academy:     http://127.0.0.1:8390")
-    print("Preview mode runs the SQLite lab only. Use ./nexamart up for every engine. Ctrl+C to stop.")
+    print("Preview mode runs the SQLite labs only. Use ./nexamart up for every engine. Ctrl+C to stop.")
     try:
         while True:
             time.sleep(3600)
@@ -294,7 +294,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--screenshot", metavar="FILE.png")
     ap.add_argument("--self-test", metavar="FILE.json", dest="self_test")
-    ap.add_argument("--preview", action="store_true", help="run shop and academy in-process without Docker (SQLite lab only)")
+    ap.add_argument("--preview", action="store_true", help="run shop and academy in-process without Docker (SQLite labs only)")
     args = ap.parse_args()
     if args.screenshot:
         return screenshot(Path(args.screenshot).resolve())

@@ -102,8 +102,11 @@ instance values such as the collaborator domain or marker string filled in. The 
 
 ¹ Optional: set `COMPOSE_PROFILES=mssql` in `.env`, then `./nexamart up`.
 
-The SOAP labs that use ReplenishmentService (SOAP-04, SOAP-07, SOAP-08) sign in with the sandbox supplier account shown on the shop's
-Suppliers page.
+The SOAP labs on services that need WS-Security sign in with the sandbox supplier account shown on the shop's Suppliers
+page: ReplenishmentService (SOAP-04, SOAP-07, SOAP-08), OrderSyncService (SOAP-VH-02), ShipmentService (SOAP-VH-04),
+ReturnsService (SOAP-INS-01), InvoiceService (SOAP-INS-02), PricingService (SOAP-INS-03) and TransferService
+(SOAP-INS-04). The Partner API labs (GQL-VH-01..04, GQL-INS-01..04) send the sandbox partner key shown on the shop's
+Partners page in the `X-Partner-Key` header.
 
 Several labs share one objective: **take over the administrator account**. The administrator's password is random
 and never shown. Each instance has a pending password reset for the administrator (`users.id = 1`), stored in
@@ -115,6 +118,7 @@ Accounts provided where a lab needs them:
 | Role | Username | Password |
 |---|---|---|
 | Customer | `casey.morgan` | `NexaShop!24` |
+| Analyst (REST-INS-02, GQL-INS-03) | `riley.chen` | `Insights!24` |
 
 ## Labs in detail
 
@@ -187,6 +191,8 @@ extracted value.
 | SQL-01 | Find the Helpdesk Sync production API key in a table the shop never mentions. | No `information_schema`; use `sqlite_master` (`type, name, tbl_name, sql`). `||` concatenation, `sqlite_version()`, and the Python driver refuses stacked statements. |
 | UNI-02, TIM-02, OOB-01/02 | see above | PostgreSQL strict UNION typing, `pg_sleep()` returning `void`, `dblink`, optional `http`. |
 | MSS-01, MSS-02 | see above | `CONVERT` conversion errors, `TOP`, `WAITFOR DELAY`, batches. |
+| REST-06, REST-VH-03, GQL-VH-03 | see [API labs](#api-labs) | The API labs whose technique is engine-specific on SQLite: `sqlite_master`, `||`, no stacked statements. |
+| SOAP-INS-04 | see [Very Hard and Insane labs](#very-hard-and-insane-labs) | SQL Server: fingerprinting the engine from its error text, then `sys.tables` and a UNION. |
 
 ## API labs
 
@@ -218,7 +224,10 @@ page (`Authorization: Bearer nxk_…`, for account and support endpoints).
 
 `/soap/InventoryService` (no sign-in; SOAP 1.1 and 1.2 bindings) and `/soap/ReplenishmentService` (a WS-Security
 `UsernameToken` on every request; the sandbox supplier account `sandbox.supplier` / `NxSandbox-2024` is on the
-Suppliers page). Each service's WSDL is at `<service>?wsdl`. Way in from the shop: the **Suppliers** page (footer).
+Suppliers page). Each service's WSDL is at `<service>?wsdl`. Way in from the shop: the **Suppliers** page (footer). The Very Hard and
+Insane SOAP labs use eight more services, listed on `/soap/` and the Suppliers page: `PriceFeedService`,
+`OrderSyncService`, `LegacyPriceListService`, `ShipmentService`, `ReturnsService`, `InvoiceService` (with a second
+port, `/soap/InvoiceService/reconcile`), `PricingService` and `TransferService`.
 XML is parsed with `defusedxml`: DTDs, entity declarations and external references are refused; character
 references and CDATA sections work.
 
@@ -242,6 +251,10 @@ sign-in (session cookie) identifies the customer for `me` and the mutations. Int
 whose scenario has it switched off; field suggestions ("Did you mean…?") stay on. Requests that check usernames
 are limited to ten a minute per browser session, counted per HTTP request. Database errors come back as
 `Internal error (reference …)`, with the engine's message only in GQL-07.
+
+The Very Hard and Insane GraphQL labs use a second GraphQL API, the NexaMart Partner API at `POST /partners/graphql`
+(POST `application/json`, one operation or a batch of up to 20). Way in from the shop: the **Partners** page (footer,
+`/partners`, the Partner Hub), with the sandbox partner key for the `X-Partner-Key` header and the persisted queries.
 
 | ID | Technique | Objective | The API-only skill |
 |---|---|---|---|

@@ -38,7 +38,7 @@ describes those controls, the weaknesses that exist on purpose, and what the env
 The vulnerable code always runs on the lab's own connection, never on `storefront_svc` or an admin account. An
 injection in one lab therefore cannot read another lab's data, the training state or the solutions. MySQL also runs
 with `--local-infile=0` and `--secure-file-priv=NULL`, which disables file import and export at the server level.
-The Python SQLite driver refuses stacked statements, so `ATTACH` and `PRAGMA` cannot be injected into the SQLite lab.
+The Python SQLite driver refuses stacked statements, so `ATTACH` and `PRAGMA` cannot be injected into the SQLite labs.
 
 ### Containers and host
 
@@ -92,7 +92,7 @@ Outside the lab features, the shop is written to avoid introducing unrelated vul
 | Weakness | CWE | Where | Why it exists |
 |---|---|---|---|
 | SQL injection | CWE-89 | One registered function per lab in `services/nexamart/nexamart/storefront/vulnerable/` | The subject of the training. Active only when a session is bound to that lab in vulnerable mode. |
-| Verbose database errors | CWE-209 | ERR-01 (MySQL) and MSS-01 (SQL Server): the error page shows "Technical details" | Error-based labs need the database's message to reach the browser. All other labs show a generic error with a reference id. |
+| Verbose database errors | CWE-209 | ERR-01 (MySQL) and MSS-01 (SQL Server): the error page shows "Technical details". REST-05, REST-VH-02 and REST-INS-04: the REST problem response's `detail`. SOAP-04, SOAP-INS-02 and SOAP-INS-04: the SOAP fault's detail. GQL-07 and GQL-INS-03: the GraphQL error message. SOAP-VH-04: the fault's detail, only when the request carries the ShipmentService `Diagnostics` header with level `verbose` | Error-based labs need the database's message to reach the browser or the API client. All other labs, and these labs in secure mode, show a generic error with a reference id. |
 | Distinguishable sign-in messages | CWE-204 | BLD-02 only | The "unknown account" versus "wrong password" difference is the lab's Boolean oracle. Every other build uses one generic message. |
 | Authentication bypass | CWE-287 | WHR-02 | The password check lives inside the injectable statement. |
 | Access to other customers' orders | CWE-639 | WHR-04 | The consequence of the injection in guest order tracking. |
